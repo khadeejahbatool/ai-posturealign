@@ -614,3 +614,97 @@ body.in-session .screen-viewer .viewer-wrap { min-height: 240px; }
   .act-row .btn { min-height: 44px; }
   .act-row .btn.sq { width: 44px; }
 }
+/* =================== v2.3 fixed app shell: the page itself never moves =================== */
+html, body { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; }
+.topbar { position: fixed; left: 0; right: 0; top: 0; }
+main, body.in-session main {
+  position: fixed; left: 0; right: 0; top: calc(var(--top-h) + env(safe-area-inset-top)); bottom: 0;
+  height: auto; max-width: 720px; margin: 0 auto; padding: 4px 16px calc(var(--nav-h) + 14px + env(safe-area-inset-bottom));
+  overflow: hidden; overscroll-behavior: none; display: flex; flex-direction: column;
+}
+body.in-session main { padding-bottom: calc(var(--nav-h) + var(--step-h) + 22px + env(safe-area-inset-bottom)); }
+main > .screen:not([hidden]), body.in-session main > .screen:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+/* the only things allowed to scroll are long lists, inside their own box */
+.scroll-box { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; border-radius: 20px; }
+input, select, textarea { font-size: 16px !important; }
+
+/* sub-page */
+.subpage { position: absolute; inset: 0; z-index: 6; background: var(--bg); display: flex; flex-direction: column;
+  padding: 4px 16px calc(var(--nav-h) + 14px + env(safe-area-inset-bottom)); }
+body.in-session .subpage { padding-bottom: calc(var(--nav-h) + var(--step-h) + 22px + env(safe-area-inset-bottom)); }
+.subpage[hidden] { display: none; }
+.sp-head { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; flex: none; }
+.sp-head h2 { margin: 0; font-size: 1.15rem; }
+.sp-body > .card, .sp-body > .val-more { margin-bottom: 12px; }
+.sp-body .val-more { display: block; }
+/* nothing shrinks or overlaps: fixed-size blocks, only .scroll-box / viewer stretch */
+main > .screen > *:not(.scroll-box):not(.viewer-wrap):not(.chart-card):not(.subpage) { flex-shrink: 0; }
+#screen-records .pat-list { margin: 0; padding: 0 0 4px; }
+#screen-protocol .prose { margin: 0; }
+.prose h3 { margin: 10px 0 4px; font-size: 1rem; } .prose h3:first-child { margin-top: 0; }
+.prose ul { margin: 0; padding-left: 18px; } .prose li { margin: 2px 0; } .prose p { margin: 0; }
+/* validity tiles */
+.val-tiles { grid-template-columns: 1fr 1fr; margin: 12px 0; }
+.val-tiles .tile { min-height: 0; padding: 12px 14px; }
+.val-tiles .tile-num { font-size: 1.5rem; }
+.tile.purple .tile-ic { background: var(--purple-bg, #efeaff); color: #6a57e8; }
+.tile.coral .tile-ic { background: var(--coral-bg); color: #e0533f; }
+#screen-validation .val-head h2 { margin: 0; }
+/* trends: one chart that fills the space */
+#trendsBody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#trendsBody .stat-row { flex: none; margin-bottom: 12px; }
+#trendsBody .chart-card { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; }
+.chart-top { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.chart-seg { flex: 1; } .chart-seg span { min-height: 36px; font-size: .85rem; }
+#chartMain { flex: 1; min-height: 0; position: relative; }
+#chartMain svg { width: 100%; height: 100%; display: block; }
+/* profile */
+#profileBody { display: flex; flex-direction: column; gap: 12px; }
+.prof-head { display: flex; align-items: center; gap: 12px; margin: 0; }
+.prof-head .prof-name { flex: 1; font-size: 1.25rem; font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prof-acts { display: flex; gap: 6px; }
+.prof-acts .icon-btn { width: 40px; height: 40px; }
+.sess-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sess-mini { margin: 0; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.sm-top { display: flex; align-items: center; justify-content: space-between; min-height: 36px; }
+.sm-top .icon-btn { width: 34px; height: 34px; }
+.sm-apt { font-size: 1.9rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.sm-apecs { display: flex; align-items: center; gap: 8px; font-size: .8rem; font-weight: 700; color: var(--muted); margin: 0; }
+.sm-apecs input { margin: 0; min-height: 38px; padding: 4px 10px; width: 100%; }
+.sm-ok { min-height: 20px; font-size: .8rem; font-weight: 700; }
+.sm-t2 { min-height: 36px; display: flex; align-items: center; }
+.sess-mini .btn.small { min-height: 36px; margin: 0; }
+.change-line { margin: 0; padding: 12px 16px; display: flex; align-items: center; gap: 10px; }
+.change-line span:first-child { flex: 1; font-weight: 700; color: var(--fg-2); }
+.change-line b { font-size: 1.2rem; }
+#pfNew { margin: 0; }
+.val-tiles { gap: 10px; margin: 10px 0; }
+.val-tiles .tile { padding: 10px 14px; gap: 2px; }
+.val-tiles .tile-ic { width: 34px; height: 34px; margin-bottom: 4px; }
+.val-tiles .tile-num { font-size: 1.4rem; line-height: 1.2; }
+#valStatusTop .card { padding: 14px 16px; }
+#valExport { margin: 0; }
+.sp-body #valEntryCard .card-head h2 { display: none; }
+.sp-body .card-head { margin-bottom: 4px; }
+#screen-patient .form > label, #screen-patient .form > .field { margin-bottom: 6px; }
+/* fallback only for very small phones: the screen may scroll inside, the page never moves */
+main > .screen:not([hidden]), body.in-session main > .screen:not([hidden]) { overflow-y: auto; overscroll-behavior: none; }
+/* result: compact so it fits */
+.result-card { padding: 12px 16px; }
+.gauge-wrap { width: min(220px, 62%); }
+.gauge-value { font-size: 2.2rem; }
+#screen-results .card, #screen-results .result-card { margin-bottom: 10px; }
+.apecs-card { padding: 10px 14px; }
+.apecs-row input { min-height: 42px; }
+#screen-results .share-row { margin: 0 0 10px; }
+#screen-results .share-row .btn { min-height: 48px; }
+.round-actions .ra { width: 42px; height: 42px; }
+.round-actions button { gap: 4px; }
+/* guide */
+#screen-protocol .prose { font-size: .9rem; line-height: 1.45; padding: 14px 16px; }
+@media (max-height: 620px) {
+  .tiles .tile { min-height: 0; padding: 10px 12px; }
+  .hero-text { padding-top: 6px; } .hero-head { font-size: 1.2rem; }
+  .val-tiles .tile-ic { display: none; }
+  .gauge-wrap { width: min(180px, 56%); }
+}

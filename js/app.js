@@ -88,6 +88,28 @@ function dialog(html, buttons = [{ label: 'OK', value: true, cls: 'primary' }], 
 const confirmDlg = (msg, yes = 'Yes', cls = 'primary') =>
   dialog(`<p>${msg}</p>`, [{ label: 'Cancel', value: false }, { label: yes, value: true, cls }]);
 
+/* Sub-page: covers the page area (top bar and bottom bar stay). Existing nodes can be moved in and are put back on close. */
+let spMoved = [];
+function closeSub() {
+  for (const { node, mark } of spMoved) mark.replaceWith(node);
+  spMoved = [];
+  $('#spBody').innerHTML = '';
+  $('#subpage').hidden = true;
+}
+function openSub(title, content) {
+  closeSub();
+  $('#spTitle').textContent = title;
+  const body = $('#spBody');
+  for (const c of [].concat(content)) {
+    if (typeof c === 'string') { body.insertAdjacentHTML('beforeend', c); continue; }
+    const mark = document.createComment('sp');
+    c.replaceWith(mark); spMoved.push({ node: c, mark });
+    body.appendChild(c);
+  }
+  body.scrollTop = 0;
+  $('#subpage').hidden = false;
+}
+
 /* ======================================================================= */
 /* Navigation                                                               */
 /* ======================================================================= */
@@ -123,7 +145,8 @@ function go(name) {
   $$('.stepbar button').forEach((b, i) => { b.classList.toggle('active', i === stepIdx); b.classList.toggle('done', stepIdx > i); });
   $$('.appnav button').forEach(b => b.classList.toggle('active', b.dataset.goto === APP_TAB[name]));
   updateNav();
-  window.scrollTo(0, 0);
+  const m = document.getElementById("main"); if (m) m.scrollTop = 0;
+  if (typeof closeSub === 'function' && !$('#subpage').hidden) closeSub();
   const enter = { home: enterHome, trends: renderTrends, patient: enterPatient, review: enterReview, calibrate: enterCalibrate, results: enterResults, records: renderRecords, profile: renderProfile, validation: renderValidation, settings: enterSettings, capture: enterCapture };
   if (enter[name]) enter[name]();
 }
@@ -295,33 +318,33 @@ async function renderTrends() {
     return;
   }
   const ch = t.change;
+  const tableHtml = `<table class="trend-table"><tr><th>#</th><th>Patient</th><th>Pre</th><th>Post</th><th>Change</th></tr>
+      ${t.rows.map(r => `<tr><td class="muted">${r.serial}</td><td>${esc(r.name)}</td><td>${Number.isFinite(r.pre) ? fmt2(r.pre) + '°' : '—'}</td><td>${Number.isFinite(r.post) ? fmt2(r.post) + '°' : '—'}</td><td>${Number.isFinite(r.pre) && Number.isFinite(r.post) ? ((r.post - r.pre) > 0 ? '+' : '') + fmt2(r.post - r.pre) + '°' : '—'}</td></tr>`).join('')}
+      </table>`;
   body.innerHTML = `
     <div class="stat-row">
-      <div class="stat-tile"><small><i class="sw pre"></i>Pre average</small><b>${Number.isFinite(t.avgPre) ? fmt2(t.avgPre) + '°' : '—'}</b><span>${t.nPre} patients</span></div>
-      <div class="stat-tile"><small><i class="sw post"></i>Post average</small><b>${Number.isFinite(t.avgPost) ? fmt2(t.avgPost) + '°' : '—'}</b><span>${t.nPost} patients</span></div>
-      <div class="stat-tile"><small>Mean change</small><b>${Number.isFinite(ch) ? (ch > 0 ? '+' : '') + fmt2(ch) + '°' : '—'}</b><span>${t.nPaired} with both</span></div>
+      <div class="stat-tile"><small><i class="sw pre"></i>Pre</small><b>${Number.isFinite(t.avgPre) ? fmt2(t.avgPre) + '°' : '—'}</b><span>${t.nPre} patients</span></div>
+      <div class="stat-tile"><small><i class="sw post"></i>Post</small><b>${Number.isFinite(t.avgPost) ? fmt2(t.avgPost) + '°' : '—'}</b><span>${t.nPost} patients</span></div>
+      <div class="stat-tile"><small>Change</small><b>${Number.isFinite(ch) ? (ch > 0 ? '+' : '') + fmt2(ch) + '°' : '—'}</b><span>${t.nPaired} with both</span></div>
     </div>
     <div class="card chart-card">
-      <h2>Pelvic tilt by patient</h2>
-      <div class="chart-sub">Tap a patient to see the values</div>
+      <div class="chart-top">
+        <div class="seg chart-seg" role="radiogroup" aria-label="Chart">
+          <label><input type="radio" name="trendView" value="p" ${trendView === 'p' ? 'checked' : ''}><span>By patient</span></label>
+          <label><input type="radio" name="trendView" value="t" ${trendView === 't' ? 'checked' : ''}><span>Over time</span></label>
+        </div>
+        <button class="icon-btn soft" id="trendTable" aria-label="Table"><svg><use href="#i-table"/></svg></button>
+      </div>
       <div class="legend"><span><i class="sw pre"></i>Pre</span><span><i class="sw post"></i>Post</span></div>
-      <div class="chart" id="chartPatients"></div>
-    </div>
-    <div class="card chart-card">
-      <h2>Average over time</h2>
-      <div class="chart-sub">Running average as patients are added</div>
-      <div class="legend"><span><i class="sw pre"></i>Pre</span><span><i class="sw post"></i>Post</span></div>
-      <div class="chart" id="chartTime"></div>
-    </div>
-    <details class="card more">
-      <summary>Table</summary>
-      <div><table class="trend-table"><tr><th>#</th><th>Patient</th><th>Pre</th><th>Post</th><th>Change</th></tr>
-      ${t.rows.map(r => `<tr><td class="muted">${r.serial}</td><td>${esc(r.name)}</td><td>${Number.isFinite(r.pre) ? fmt2(r.pre) + '°' : '—'}</td><td>${Number.isFinite(r.post) ? fmt2(r.post) + '°' : '—'}</td><td>${Number.isFinite(r.pre) && Number.isFinite(r.post) ? ((r.post - r.pre) > 0 ? '+' : '') + fmt2(r.post - r.pre) + '°' : '—'}</td></tr>`).join('')}
-      </table></div>
-    </details>`;
-  patientChart($('#chartPatients'), t);
-  timeChart($('#chartTime'), t);
+      <div class="chart" id="chartMain"></div>
+    </div>`;
+  const draw = () => (trendView === 'p' ? patientChart : timeChart)($('#chartMain'), t);
+  body.querySelectorAll('input[name=trendView]').forEach(x => x.addEventListener('change', () => { trendView = x.value; draw(); }));
+  $('#trendTable').onclick = () => openSub('Table', tableHtml);
+  draw();
 }
+let trendView = 'p';
+
 
 function startNewSession() {
   resetAnalysis();
@@ -1515,66 +1538,60 @@ async function renderProfile() {
   if (!p) { body.innerHTML = '<p class="muted">This patient has no saved analyses.</p>'; return; }
   const lim = settings.valLoaLimit;
   const okTxt = (ok, yes, no) => (ok === null ? '' : ok ? `<span class="ok-txt">✓ ${yes}</span>` : `<span class="bad-txt">✗ ${no}</span>`);
+  const det = {};
   let html = `<div class="prof-head"><div class="pat-no">${p.serial}</div>
-      <div><div class="prof-name">${esc(p.name || '(no name)')}</div>
-      <div class="pat-sub">Patient ID ${esc(p.id)} · ${esc(p.side || '')} · first seen ${new Date(p.first).toLocaleDateString()}</div></div></div>
-    <div class="row wrap">
-      <button class="btn small soft" id="pfRename">Edit name</button>
-      <button class="btn small primary" id="pfNew"><svg class="ic"><use href="#i-plus"/></svg> New photo</button>
-    </div>`;
+      <div class="prof-name">${esc(p.name || p.id)}</div>
+      <div class="prof-acts">
+        <button class="icon-btn soft" id="pfRename" aria-label="Edit name"><svg><use href="#i-edit"/></svg></button>
+        <button class="icon-btn soft" id="pfCsv" aria-label="Patient CSV"><svg><use href="#i-download"/></svg></button>
+        <button class="icon-btn soft" id="pfDelete" aria-label="Delete patient"><svg><use href="#i-trash"/></svg></button>
+      </div></div>
+    <div class="sess-grid">`;
   for (const sName of ['Pre', 'Post']) {
     const x = p.sessions[sName];
     if (!x) {
-      html += `<div class="card sess-card"><h2>${sName}</h2><p class="muted small">No ${sName} analysis yet.</p></div>`;
+      html += `<div class="card sess-mini empty"><div class="sm-top"><b>${sName}</b></div><div class="sm-apt muted">—</div><p class="small muted">Not done yet</p></div>`;
       continue;
     }
-    html += `<div class="card sess-card"><h2>${sName} <span class="pat-sub">${x.t1 ? new Date(x.t1.Timestamp).toLocaleString() : ''}</span></h2>
-      <div class="cmp">
-        <div><div class="l">App APT</div><div class="v">${Number.isFinite(x.app) ? fmt2(x.app) + '°' : '—'}</div></div>
-        <div><div class="l">APECS</div><div class="v">${Number.isFinite(x.apecs) ? fmt2(x.apecs) + '°' : '—'}</div></div>
-        <div><div class="l">App − APECS</div><div class="v">${Number.isFinite(x.diffApecs) ? sign(x.diffApecs) + '°' : '—'}</div></div>
-      </div>
-      ${x.t1 ? `<label class="inline small">APECS value (°) <input type="number" step="0.01" inputmode="decimal" class="pf-apecs" data-id="${x.t1.id}" value="${Number.isFinite(x.apecs) ? x.t1.APECS_APT_Deg : ''}"></label>` : ''}
-      <p class="small">${okTxt(x.apecsWithin, `agreement within ±${fmt2(lim)}°`, `difference larger than ±${fmt2(lim)}°`)}</p>
-      <button class="link-btn2 pf-more" type="button">Details</button>
-      <table class="kv pf-details" hidden>
+    det[sName] = `<h2>${sName}</h2><p class="muted small">Patient ID ${esc(p.id)} · ${esc(p.side || '')}${x.t1 ? ' · ' + new Date(x.t1.Timestamp).toLocaleString() : ''}</p><table class="kv">
+        <tr><td>App − APECS</td><td>${Number.isFinite(x.diffApecs) ? sign(x.diffApecs) + '° ' + okTxt(x.apecsWithin, `within ±${fmt2(lim)}°`, `more than ±${fmt2(lim)}°`) : '—'}</td></tr>
         <tr><td>Trial 2</td><td>${Number.isFinite(x.retest) ? `${fmt2(x.retest)}° (difference ${sign(x.diffRetest)}°) ${okTxt(x.retestWithin, 'within MDC95', 'larger than MDC95')}` : '<span class="muted">not done</span>'}</td></tr>
         <tr><td>Detection</td><td>${x.t1 ? esc(x.t1.Detection_Status) : '—'}</td></tr>
         <tr><td>Confidence ASIS / PSIS / GT</td><td>${x.t1 ? ['ASIS', 'PSIS', 'GT'].map(k => Number.isFinite(num(x.t1[k + '_Conf'])) ? Math.round(100 * num(x.t1[k + '_Conf'])) + '%' : '—').join(' / ') : '—'}</td></tr>
         <tr><td>Calibration</td><td>${x.t1 ? `${fmt2(num(x.t1.Calibration_Deg))}° (${esc(x.t1.CalibrationMethod || '')})` : '—'}</td></tr>
-        ${x.olderAnalyses > 0 ? `<tr><td>Earlier analyses</td><td>${x.olderAnalyses} (see "All analyses")</td></tr>` : ''}
-      </table>
-      <div class="thumbs" data-sess="${sName}"></div>
-      ${!x.t2 && x.t1 ? `<button class="btn small soft block pf-retest" data-sess="${sName}">Take Trial 2 (${sName})</button>` : ''}
+        ${x.olderAnalyses > 0 ? `<tr><td>Earlier analyses</td><td>${x.olderAnalyses}</td></tr>` : ''}
+      </table><div class="thumbs" data-sess="${sName}"></div>`;
+    html += `<div class="card sess-mini">
+      <div class="sm-top"><b>${sName}</b><button class="icon-btn soft sm-info" data-sess="${sName}" aria-label="${sName} details"><svg><use href="#i-info"/></svg></button></div>
+      <div class="sm-apt">${Number.isFinite(x.app) ? fmt2(x.app) + '°' : '—'}</div>
+      ${x.t1 ? `<label class="sm-apecs">APECS<input type="number" step="0.01" inputmode="decimal" class="pf-apecs" data-id="${x.t1.id}" value="${Number.isFinite(x.apecs) ? x.t1.APECS_APT_Deg : ''}" placeholder="°"></label>` : ''}
+      <div class="sm-ok">${okTxt(x.apecsWithin, `±${fmt2(lim)}°`, `±${fmt2(lim)}°`)}</div>
+      ${!x.t2 && x.t1 ? `<button class="btn small soft block pf-retest" data-sess="${sName}">Trial 2</button>` : `<div class="sm-t2 small muted">${Number.isFinite(x.retest) ? 'Trial 2 ' + fmt2(x.retest) + '°' : ''}</div>`}
     </div>`;
   }
+  html += `</div>`;
   if (p.sessions.Pre && p.sessions.Post) {
-    html += `<div class="card"><h2>Pre → Post change</h2><table class="kv">
-      <tr><td>AI app APT</td><td><b>${Number.isFinite(p.change) ? sign(p.change) + '°' : '—'}</b> ${p.realChange === null ? '' : p.realChange ? `<span class="ok-txt">real change (&gt; MDC95 ${fmt2(mdc)}°)</span>` : `<span class="muted">within measurement error (MDC95 ${fmt2(mdc)}°)</span>`}</td></tr>
-      <tr><td>APECS</td><td>${Number.isFinite(p.changeApecs) ? sign(p.changeApecs) + '°' : '—'}</td></tr></table></div>`;
+    html += `<div class="card change-line"><span>Pre → Post</span><b>${Number.isFinite(p.change) ? sign(p.change) + '°' : '—'}</b>
+      ${p.realChange === null ? '' : p.realChange ? `<span class="ok-txt">real change</span>` : `<span class="muted small">within error</span>`}</div>`;
   }
-  html += `
-    <div class="actions grid2">
-      <button class="btn soft" id="pfCsv">Patient CSV</button>
-      <button class="btn soft danger" id="pfDelete">Delete patient</button>
-    </div>`;
+  html += `<button class="btn primary big block" id="pfNew"><svg class="ic"><use href="#i-plus"/></svg> New photo</button>`;
   body.innerHTML = html;
 
-  // thumbnails → open the analysis
-  for (const sName of ['Pre', 'Post']) {
-    const box = body.querySelector(`.thumbs[data-sess="${sName}"]`);
-    if (!box) continue;
+  // thumbnails → open the analysis (inside the details dialog)
+  const fillThumbs = (root, sName) => {
+    const box = root.querySelector(`.thumbs[data-sess="${sName}"]`);
+    if (!box) return;
     for (const r of p.records.filter(rr => rr.Session === sName)) {
       if (!r.thumb) continue;
       const u = URL.createObjectURL(r.thumb); thumbURLs.push(u);
       const img = document.createElement('img');
       img.src = u; img.alt = `${sName} ${trialOf(r) === 2 ? 'Trial 2' : 'Trial 1'}`; img.title = img.alt;
-      img.onclick = async () => { await openRecord(r.id); go('profile'); };
+      img.onclick = async () => { $('#dialog').close(); await openRecord(r.id); go('profile'); };
       box.appendChild(img);
     }
-  }
+  };
   body.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => go(b.dataset.goto)));
-  body.querySelectorAll('.pf-more').forEach(b => b.addEventListener('click', () => { const t = b.nextElementSibling; t.hidden = !t.hidden; b.textContent = t.hidden ? 'Details' : 'Hide details'; }));
+  body.querySelectorAll('.sm-info').forEach(b => b.addEventListener('click', () => dialog(det[b.dataset.sess], undefined, d => fillThumbs(d, b.dataset.sess))));
   body.querySelectorAll('.pf-apecs').forEach(inp => inp.addEventListener('change', async () => {
     await store.updateRecord(+inp.dataset.id, { APECS_APT_Deg: numOrBlank(inp.value) });
     toast('APECS value saved ✓'); renderProfile();
@@ -1793,7 +1810,7 @@ async function renderValidationStats() {
     ${lightBadge(v.pairs[0].verdict, true)}
     <div class="progress-n"><div style="width:${Math.min(100, (100 * vs0.n) / v.target)}%"></div></div>
     <div class="small muted">${vs0.n} of ${v.target} patients with APECS · Trial 2: ${esc(v.reliability.verdict.title)}</div>
-    <div class="val-more" hidden>
+    <div class="val-more" id="valInfoBody" hidden>
       <p class="small">${esc(v.pairs[0].verdict.text)}</p>
       <p class="small muted">Criteria: ICC(2,1) ≥ ${fmt2(v.iccMin)} with its lower 95% CI ≥ ${fmt2(v.iccMin)}, 95% limits of agreement within ±${fmt2(v.loaLimit)}°, at least 10 patients.</p>
       <div class="field-label small">Results text</div>
@@ -1801,26 +1818,37 @@ async function renderValidationStats() {
       <button class="btn small" id="valCopy">Copy text</button>
     </div>`;
   $('#valStatusTop').appendChild(sum);
-  $('#valInfo').onclick = () => { const m = sum.querySelector('.val-more'); m.hidden = !m.hidden; };
+  $('#valInfo').onclick = () => {
+    const m = sum.querySelector('.val-more');
+    m.hidden = false;
+    openSub('Validity details', [m, $('#valCriteria')]);
+  };
   $('#valCopy').onclick = async () => {
     try { await navigator.clipboard.writeText($('#valReport').value); toast('Copied.'); }
     catch { $('#valReport').select(); toast('Select and copy the text manually.'); }
   };
-  const h1 = document.createElement('h2'); h1.textContent = 'Agreement with APECS'; h1.className = 'section-h'; box.appendChild(h1);
-  for (const p of v.pairs) if (p.id === 'apecs' || p.stats.n > 0) box.appendChild(statCard(p, v.loaLimit));
-  const h2 = document.createElement('h2'); h2.textContent = 'Reliability'; h2.className = 'section-h'; box.appendChild(h2);
-  box.appendChild(statCard(v.reliability, v.loaLimit));
+  const agreeCards = v.pairs.filter(p => p.id === 'apecs' || p.stats.n > 0).map(p => statCard(p, v.loaLimit));
+  const relCard = statCard(v.reliability, v.loaLimit);
+  for (const c of [...agreeCards, relCard]) { box.appendChild(c); const mm = c.querySelector('.val-more'); if (mm) mm.hidden = false; c.querySelector('[data-more]').hidden = true; }
   const d = v.detection;
-  const dc = document.createElement('button');
-  dc.className = 'link-row';
-  dc.innerHTML = `<span class="lr-ic sky"><svg><use href="#i-target"/></svg></span><span class="lr-text"><b>Sticker detection</b><small>${d.n ? `${fmt2(d.autoPct)}% found automatically` : 'No photos yet'}</small></span><svg class="lr-chev"><use href="#i-chev"/></svg>`;
+  const a0 = v.pairs[0].stats, rl = v.reliability.stats;
+  const tiles = $('#valTiles');
+  const nEntered = $('#valEntryCount').textContent.match(/(\d+) with/);
+  tiles.innerHTML = `
+    <button class="tile mint" data-sp="agree"><span class="tile-ic"><svg><use href="#i-check"/></svg></span><span class="tile-num">${a0.n >= 3 ? fmt2(a0.icc) : a0.n}</span><span class="tile-label">${a0.n >= 3 ? 'ICC · APECS' : 'With APECS'}</span></button>
+    <button class="tile purple" data-sp="rel"><span class="tile-ic"><svg><use href="#i-repeat"/></svg></span><span class="tile-num">${rl.n >= 3 ? fmt2(rl.icc) : rl.n}</span><span class="tile-label">${rl.n >= 3 ? 'ICC · Trial 2' : 'With Trial 2'}</span></button>
+    <button class="tile sky" data-sp="apecs"><span class="tile-ic"><svg><use href="#i-table"/></svg></span><span class="tile-num">${nEntered ? nEntered[1] : a0.n}</span><span class="tile-label">Enter APECS</span></button>
+    <button class="tile coral" data-sp="det"><span class="tile-ic"><svg><use href="#i-target"/></svg></span><span class="tile-num">${d.n ? Math.round(d.autoPct) + '%' : '—'}</span><span class="tile-label">Auto-detected</span></button>`;
+  tiles.querySelector('[data-sp=agree]').onclick = () => openSub('Agreement with APECS', agreeCards);
+  tiles.querySelector('[data-sp=rel]').onclick = () => openSub('Reliability (Trial 2)', [relCard]);
+  tiles.querySelector('[data-sp=apecs]').onclick = () => openSub('APECS values', [$('#valEntryCard')]);
+  const dc = tiles.querySelector('[data-sp=det]');
   dc.onclick = () => dialog(`<h2>Sticker detection</h2><table class="kv">
     <tr><td>Photos analysed</td><td>${d.n}</td></tr>
     <tr><td>Found automatically</td><td><b>${d.auto}</b> (${fmt2(d.autoPct)}%)</td></tr>
     <tr><td>Adjusted by hand</td><td>${d.adjusted}</td></tr>
     <tr><td>Placed by hand</td><td>${d.manual}</td></tr>
     <tr><td>Mean confidence ASIS / PSIS / GT</td><td>${['ASIS', 'PSIS', 'GT'].map(k => Number.isFinite(d.conf[k]) ? Math.round(100 * d.conf[k]) + '%' : '—').join(' / ')}</td></tr></table>`);
-  box.appendChild(dc);
 }
 
 /** Data-entry table: one row per participant (Trial 1), APECS input saved instantly. */
@@ -1858,6 +1886,7 @@ async function renderValidation() {
 }
 
 function initValidation() {
+  $('#spBack').onclick = closeSub;
   $('#valEntry').addEventListener('change', async (e) => {
     const inp = e.target.closest('input[data-f]');
     if (!inp) return;

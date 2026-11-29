@@ -12,7 +12,8 @@ as data are entered.
   A Content-Security-Policy blocks every non-same-origin connection.
 * **Works offline** after the first load, and **installs to the Android home screen** like a native app.
 * **Mobile-first**, touch-optimised, tested on Chrome (Android) and Safari (iPhone).
-* **v2.2.0:** minimal layout (session pages fit one screen), green-only fixed detection, Settings = Backup / Import / Export.
+* **v2.3.0:** fixed app shell — the page never scrolls or bounces; every screen fits the phone; details open in sub-pages.
+* **v2.2.0:** minimal layout, green-only fixed detection, Settings = Backup / Import / Export.
 
 ---
 
