@@ -1,0 +1,5 @@
+@mediapipe/tasks-vision 1.2.3
+jspdf 4.2.1
+idb 8.0.4
+Nunito font (@fontsource-variable/nunito) 5.3.0
+pose_landmarker_full.task (float16, latest at fetch time 2026-11-29)

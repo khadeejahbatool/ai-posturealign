@@ -1,0 +1,4 @@
+models/pose_landmarker_heavy.task
+__*
+node_modules/
+.DS_Store

@@ -1,0 +1,19 @@
+{
+  "name": "AI PostureAlign – Pelvic Tilt Analyzer",
+  "short_name": "PostureAlign",
+  "description": "On-device AI analysis of anterior pelvic tilt from lateral photos with ASIS, PSIS and GT markers. Works offline; data never leaves the device. App by Dr. Syeda Khadija.",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f1f8f6",
+  "theme_color": "#0e8c84",
+  "categories": ["medical", "health"],
+  "icons": [
+    { "src": "icons/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

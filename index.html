@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>AI PostureAlign – Pelvic Tilt Analyzer</title>
+  <meta name="description" content="Offline, on-device AI analysis of anterior pelvic tilt from lateral photos with ASIS, PSIS and GT markers. App by Dr. Syeda Khadija.">
+  <meta name="author" content="Dr. Syeda Khadija">
+  <meta name="theme-color" content="#0e8c84">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="vendor/idb.umd.js" defer></script>
+  <script src="vendor/jspdf.umd.min.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icons/logo.svg" alt="" width="34" height="34">
+      <div>
+        <div class="brand-name">AI PostureAlign</div>
+        <div class="brand-sub">Pelvic Tilt Analyzer</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="offlineBadge" class="badge" title="Offline readiness">Caching…</span>
+      <button class="icon-btn" data-goto="protocol" aria-label="Capture protocol" title="Protocol">?</button>
+      <button class="icon-btn" data-goto="settings" aria-label="Settings" title="Settings">⚙</button>
+    </div>
+  </header>
+
+  <div id="updateBanner" class="banner" hidden>
+    New version available — <button id="reloadBtn" class="link-btn">reload</button>
+  </div>
+
+  <main id="main">
+    <!-- ================= 1. PATIENT ================= -->
+    <section class="screen" id="screen-patient" data-title="Patient">
+      <div class="welcome">
+        <img src="icons/logo.svg" alt="AI PostureAlign logo">
+        <div>
+          <div class="w-title">AI PostureAlign</div>
+          <div class="w-sub">AI-Based Postural Alignment Assessment · Pelvic Tilt Analyzer</div>
+          <span class="w-by">Made by Dr. Syeda Khadija</span>
+        </div>
+      </div>
+      <h1>Patient &amp; session</h1>
+      <form id="patientForm" class="card form" novalidate autocomplete="off">
+        <label>Patient name <span class="req">*</span>
+          <input id="pName" name="pname" required maxlength="80" placeholder="e.g. Ayesha Khan" list="patientNames" autocomplete="off">
+        </label>
+        <datalist id="patientNames"></datalist>
+        <label>Patient ID <span class="req">*</span>
+          <input id="pId" name="pid" required inputmode="text" maxlength="40" placeholder="e.g. P012" list="patientIds" autocomplete="off">
+        </label>
+        <datalist id="patientIds"></datalist>
+        <p class="hint small" id="pKnown" hidden></p>
+        <div class="field">
+          <span class="field-label">Session</span>
+          <div class="seg" role="radiogroup" aria-label="Session">
+            <label><input type="radio" name="session" value="Pre"><span>Pre</span></label>
+            <label><input type="radio" name="session" value="Post"><span>Post</span></label>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">Side photographed</span>
+          <div class="seg" role="radiogroup" aria-label="Side">
+            <label><input type="radio" name="side" value="L"><span>Left Lateral</span></label>
+            <label><input type="radio" name="side" value="R"><span>Right Lateral</span></label>
+          </div>
+          <p class="hint" id="sideHint"></p>
+        </div>
+        <div class="field">
+          <span class="field-label">Measurement</span>
+          <div class="seg" role="radiogroup" aria-label="Trial">
+            <label><input type="radio" name="trial" value="1"><span>Trial 1</span></label>
+            <label><input type="radio" name="trial" value="2"><span>Trial 2 (retest)</span></label>
+          </div>
+          <p class="hint small">Trial 2 = repeat photo of the same patient and session after re-positioning, for test–retest reliability.</p>
+        </div>
+        <label>Examiner <span class="muted">(optional)</span>
+          <input id="pExaminer" maxlength="60">
+        </label>
+        <label>Notes <span class="muted">(optional)</span>
+          <textarea id="pNotes" rows="2" maxlength="500"></textarea>
+        </label>
+        <p class="error" id="patientError" hidden></p>
+        <button class="btn primary block" type="submit">Next: Capture →</button>
+      </form>
+      <p class="privacy">🔒 Runs 100 % on this device. Photos and data are never uploaded.</p>
+      <div class="credit"><img src="icons/logo.svg" alt="">App by <b>Dr. Syeda Khadija</b></div>
+    </section>
+
+    <!-- ================= 2. CAPTURE ================= -->
+    <section class="screen" id="screen-capture" data-title="Capture" hidden>
+      <button class="btn small ghost" data-goto="patient">← Back to patient</button>
+      <h1>Capture or upload</h1>
+      <div id="captureChooser" class="card">
+        <p class="muted small">Lateral view · tripod level · 3 m · camera at pelvis height · green stickers on ASIS, PSIS, GT.</p>
+        <button class="btn primary block" id="openCameraBtn">📷 Open camera</button>
+        <label class="btn block" for="fileInput">🖼️ Choose from gallery</label>
+        <input id="fileInput" type="file" accept="image/*" hidden>
+        <p class="error" id="captureError" hidden></p>
+      </div>
+      <div id="cameraView" class="camera" hidden>
+        <video id="video" playsinline muted></video>
+        <div class="level" aria-live="polite">
+          <div class="level-ref"></div>
+          <div class="level-line" id="levelLine"></div>
+          <div class="level-readout" id="levelReadout">Level sensor…</div>
+        </div>
+        <div class="cam-grid"></div>
+        <div class="cam-controls">
+          <button class="btn" id="closeCameraBtn">Cancel</button>
+          <button class="shutter" id="shutterBtn" aria-label="Capture photo"></button>
+          <span class="cam-res" id="camRes"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 4. REVIEW ================= -->
+    <section class="screen screen-viewer" id="screen-review" data-title="Review" hidden>
+      <div class="viewer-wrap">
+        <canvas id="reviewCanvas" class="viewer"></canvas>
+        <button class="discard-btn" id="discardBtn" aria-label="Discard this photo and choose another" title="Wrong photo? Discard">✕</button>
+        <div class="viewer-tools">
+          <button class="tool" id="zoomOut" aria-label="Zoom out">−</button>
+          <button class="tool" id="zoomIn" aria-label="Zoom in">+</button>
+          <button class="tool" id="zoomReset" aria-label="Reset zoom">⤢</button>
+          <button class="tool" id="undoBtn" aria-label="Undo">↶</button>
+          <button class="tool" id="redoBtn" aria-label="Redo">↷</button>
+        </div>
+        <div class="angle-bar" id="liveAngles"></div>
+        <div id="sampleHint" class="sample-hint" hidden>Tap the centre of a green sticker to sample its colour</div>
+      </div>
+      <div class="panel">
+        <div class="chips" id="markerChips"></div>
+        <ul class="warnings" id="reviewWarnings"></ul>
+        <div class="row wrap">
+          <button class="btn small" id="rerunBtn">↻ Re-run AI detection</button>
+          <button class="btn small" id="sampleBtn">🎯 Sample sticker colour</button>
+          <button class="btn small" id="confirmEstBtn" hidden>✓ Confirm estimated markers</button>
+        </div>
+        <div class="row wrap toggles">
+          <label class="toggle"><input type="checkbox" id="tROI"> AI pelvic ROI</label>
+          <label class="toggle"><input type="checkbox" id="tSkel"> Pose skeleton</label>
+          <label class="toggle"><input type="checkbox" id="tMask"> Segmentation mask</label>
+        </div>
+        <p class="hint small">Drag a marker to correct it (loupe shows the exact point). Long-press empty space to place a marker. Pinch / double-tap to zoom.</p>
+        <details class="ai-panel" id="aiPanel">
+          <summary>🧠 AI pipeline (transparency)</summary>
+          <div id="aiPanelBody"></div>
+        </details>
+        <button class="btn primary block" data-goto="calibrate">Next: Calibrate →</button>
+      </div>
+    </section>
+
+    <!-- ================= 5. CALIBRATION ================= -->
+    <section class="screen screen-viewer" id="screen-calibrate" data-title="Calibrate" hidden>
+      <div class="viewer-wrap">
+        <canvas id="calCanvas" class="viewer"></canvas>
+        <div class="viewer-tools">
+          <button class="tool" id="calZoomOut" aria-label="Zoom out">−</button>
+          <button class="tool" id="calZoomIn" aria-label="Zoom in">+</button>
+          <button class="tool" id="calZoomReset" aria-label="Reset zoom">⤢</button>
+        </div>
+        <div class="angle-bar" id="calAngles"></div>
+      </div>
+      <div class="panel">
+        <div class="field">
+          <span class="field-label">Reference</span>
+          <div class="seg seg-wrap" role="radiogroup" aria-label="Calibration reference">
+            <label><input type="radio" name="calMode" value="none"><span>Image horizontal</span></label>
+            <label><input type="radio" name="calMode" value="horizontal"><span>Horizontal line</span></label>
+            <label><input type="radio" name="calMode" value="plumb"><span>Plumb line</span></label>
+            <label id="calSensorOpt"><input type="radio" name="calMode" value="sensor"><span>Device level</span></label>
+            <label><input type="radio" name="calMode" value="manual"><span>Manual °</span></label>
+          </div>
+        </div>
+        <p class="hint small" id="calHint"></p>
+        <label class="inline">Calibration offset (°)
+          <input id="calInput" type="number" step="0.01" inputmode="decimal">
+        </label>
+        <p class="hint small">Offset = angle of the reference from true horizontal (plumb: from true vertical); positive = clockwise in the photo. All markers are rotated by −offset about the image centre.</p>
+        <button class="btn primary block" data-goto="results">Next: Results →</button>
+      </div>
+    </section>
+
+    <!-- ================= 6. RESULTS ================= -->
+    <section class="screen" id="screen-results" data-title="Results" hidden>
+      <h1>Results</h1>
+      <div class="card result-hero">
+        <div class="hero-label">Calibrated anterior pelvic tilt</div>
+        <div class="hero-value" id="rApt">—</div>
+        <div class="hero-sub" id="rInterp"></div>
+        <p class="implausible" id="rImplausible" hidden></p>
+      </div>
+      <div class="grid2">
+        <div class="card stat"><div class="stat-label">Raw (uncalibrated) APT</div><div class="stat-value" id="rRaw">—</div></div>
+        <div class="card stat"><div class="stat-label">Calibration offset</div><div class="stat-value" id="rCal">—</div></div>
+        <div class="card stat"><div class="stat-label">Femur incl. <span class="muted">(AI-estimated)</span></div><div class="stat-value" id="rFemur">—</div></div>
+      </div>
+      <div class="card">
+        <div class="status-line">Detection_Status: <strong id="rStatus"></strong></div>
+        <table class="tbl" id="rMarkers"></table>
+      </div>
+      <div class="card preview-card">
+        <img id="rPreview" alt="Annotated image preview">
+      </div>
+      <div class="card form">
+        <div class="field-label">APECS value for the same photo <span class="muted">(can also be entered later)</span></div>
+        <div class="grid2">
+          <label>APECS pelvis angle (°)<input id="rApecs" type="number" step="0.01" inputmode="decimal"></label>
+        </div>
+        <div class="small" id="rAgree"></div>
+        <button class="btn small" type="button" data-goto="validation">📊 Open validity report</button>
+      </div>
+      <div class="actions">
+        <button class="btn primary block" id="saveBtn">💾 Save record</button>
+        <div class="grid2">
+          <button class="btn" id="dlJpg">⬇ Annotated JPG</button>
+          <button class="btn" id="dlPng">⬇ Annotated PNG</button>
+          <button class="btn" id="dlCsv">⬇ CSV (this patient)</button>
+          <button class="btn" id="dlAllCsv">⬇ All records CSV</button>
+          <button class="btn" id="dlPdf">⬇ PDF report</button>
+          <button class="btn" id="shareBtn">↗ Share…</button>
+        </div>
+        <label class="toggle small"><input type="checkbox" id="pdfValidation"> Add "Validation summary" page to the PDF</label>
+        <button class="btn block" id="retestBtn">🔁 Retest this patient (Trial 2)</button>
+        <button class="btn ghost block" id="newPatientBtn">＋ New analysis</button>
+        <button class="btn danger block" id="discardResultBtn">🗑 Discard this analysis (wrong photo)</button>
+      </div>
+    </section>
+
+    <!-- ================= 7. PATIENTS ================= -->
+    <section class="screen" id="screen-records" data-title="Patients" hidden>
+      <h1>Patients</h1>
+      <div class="seg tabs" role="tablist">
+        <label><input type="radio" name="recTab" value="patients" checked><span>Patients</span></label>
+        <label><input type="radio" name="recTab" value="analyses"><span>All analyses</span></label>
+      </div>
+      <div class="row">
+        <input id="recSearch" type="search" placeholder="Search name or Patient ID" class="grow">
+        <select id="recFilter" aria-label="Filter">
+          <option value="">All</option><option value="Pre">Pre</option><option value="Post">Post</option>
+          <option value="noapecs">APECS missing</option><option value="noretest">Retest missing</option>
+        </select>
+      </div>
+      <div class="card" id="valMini"></div>
+      <p class="small muted" id="recSummary"></p>
+      <ul class="pat-list" id="patList"></ul>
+      <ul class="rec-list" id="recList" hidden></ul>
+      <p class="muted center" id="recEmpty" hidden>No saved patients yet.</p>
+      <div class="actions">
+        <button class="btn block" data-goto="validation">📊 Validation &amp; reliability (APECS)</button>
+        <button class="btn block" id="recExportAll">⬇ Export all data (CSV)</button>
+        <label class="toggle small"><input type="checkbox" id="csvNames"> Include patient names in CSV exports</label>
+        <button class="btn danger block" id="recClearAll">🗑 Clear all data</button>
+      </div>
+      <p class="muted small" id="storageInfo"></p>
+    </section>
+
+    <!-- ================= PATIENT PROFILE ================= -->
+    <section class="screen" id="screen-profile" data-title="Patient" hidden>
+      <button class="btn small ghost" data-goto="records">← All patients</button>
+      <div id="profileBody"></div>
+    </section>
+
+    <!-- ================= 8. VALIDATION ================= -->
+    <section class="screen" id="screen-validation" data-title="Validation" hidden>
+      <h1>Validation &amp; reliability</h1>
+      <p class="muted small">Enter the APECS value for each participant (same photo analysed in APECS). Every entry is saved immediately and all statistics are recalculated live.</p>
+      <div class="card form">
+        <div class="grid2">
+          <label>Acceptable limits of agreement (±°)<input id="valLoa" type="number" step="0.5" min="0.5" inputmode="decimal"></label>
+          <label>Planned sample size (n)<input id="valTarget" type="number" step="1" min="3" inputmode="numeric"></label>
+        </div>
+        <label>Minimum ICC for "valid"
+          <select id="valIccMin">
+            <option value="0.75">0.75 — good (Koo &amp; Li 2016)</option>
+            <option value="0.9">0.90 — excellent (stricter)</option>
+          </select>
+        </label>
+        <p class="hint small">Set these before data collection and report them in your methods. The planned n is only a target — you can add as many patients as you like; all are included.</p>
+      </div>
+      <div id="valStatusTop"></div>
+      <div class="card">
+        <h2>Enter APECS values</h2>
+        <p class="small muted" id="valEntryCount"></p>
+        <label class="toggle small"><input type="checkbox" id="valMissingOnly"> Show only participants without an APECS value</label>
+        <div id="valEntry"></div>
+      </div>
+      <div id="valStats"></div>
+      <div class="actions grid2">
+        <button class="btn" id="valCsv">⬇ Summary CSV</button>
+        <button class="btn" id="valPdf">⬇ Summary PDF</button>
+      </div>
+    </section>
+
+    <!-- ================= SETTINGS ================= -->
+    <section class="screen" id="screen-settings" data-title="Settings" hidden>
+      <h1>Settings</h1>
+      <div class="card form">
+        <div class="field-label">Green marker colour range (HSV)</div>
+        <p class="hint small">Hue in degrees (0–360). OpenCV-scale equivalent shown in brackets. Default 70–180° = OpenCV 35–90.</p>
+        <label>Hue min <output id="oHMin"></output><input type="range" id="sHMin" min="0" max="360" step="1"></label>
+        <label>Hue max <output id="oHMax"></output><input type="range" id="sHMax" min="0" max="360" step="1"></label>
+        <label>Saturation min <output id="oSMin"></output><input type="range" id="sSMin" min="0" max="1" step="0.01"></label>
+        <label>Value (brightness) min <output id="oVMin"></output><input type="range" id="sVMin" min="0" max="1" step="0.01"></label>
+        <label>Expected sticker diameter (% of hip–knee length) <output id="oSticker"></output><input type="range" id="sSticker" min="2" max="12" step="0.5"></label>
+        <div class="swatch" id="hsvSwatch"></div>
+        <div class="field-label small">Sticker colour preset</div>
+        <div class="row wrap">
+          <button class="btn small preset" type="button" data-preset="green">🟢 Green</button>
+          <button class="btn small preset" type="button" data-preset="blue">🔵 Blue</button>
+          <button class="btn small preset" type="button" data-preset="pink">🩷 Pink</button>
+        </div>
+        <p class="hint small">If a patient wears green clothing, use blue or pink stickers and choose the matching preset before the analysis.</p>
+        <button class="btn small" id="resetHsv">Reset colour defaults</button>
+        <p class="hint small">Tip: on the Review screen use “🎯 Sample sticker colour” and tap a sticker to tune automatically.</p>
+      </div>
+      <div class="card form">
+        <div class="field-label">AI model</div>
+        <div class="seg" role="radiogroup" aria-label="Model">
+          <label><input type="radio" name="model" value="full"><span>Full (fast)</span></label>
+          <label><input type="radio" name="model" value="heavy"><span>Heavy (accurate)</span></label>
+        </div>
+        <label>Person mask threshold <output id="oMaskT"></output><input type="range" id="sMaskT" min="0.2" max="0.9" step="0.05"></label>
+        <label>Mask dilation (px, full-res) <output id="oMaskD"></output><input type="range" id="sMaskD" min="0" max="60" step="1"></label>
+      </div>
+      <div class="card form">
+        <div class="field-label">Annotated image</div>
+        <label class="toggle"><input type="checkbox" id="sGrid"> Background grid</label>
+        <label class="toggle"><input type="checkbox" id="sExpROI"> Show AI ROI box</label>
+        <label class="toggle"><input type="checkbox" id="sFemur"> GT–knee femur line</label>
+      </div>
+      <div class="card">
+        <div class="field-label">Unit tests</div>
+        <button class="btn small" id="runTestsBtn">▶ Run unit tests</button>
+        <ul class="tests" id="testOut"></ul>
+      </div>
+      <div class="card small muted" id="aboutBox"></div>
+    </section>
+
+    <!-- ================= PROTOCOL ================= -->
+    <section class="screen" id="screen-protocol" data-title="Protocol" hidden>
+      <h1>Clinical capture protocol</h1>
+      <div class="card prose">
+        <h3>View</h3>
+        <p>Lateral (sagittal-plane) photograph.</p>
+        <ul>
+          <li><b>Left Lateral</b> — the patient's left side faces the camera; the patient's front (anterior) is on the <b>left</b> of the image.</li>
+          <li><b>Right Lateral</b> — the patient's right side faces the camera; anterior is on the <b>right</b> of the image.</li>
+        </ul>
+        <h3>Setup</h3>
+        <ul>
+          <li>Smartphone on a <b>level tripod</b> (use the in-app level: line turns green within ±0.5°).</li>
+          <li>Distance <b>3 m</b> from the patient; camera lens at <b>pelvis height</b>.</li>
+          <li>Plain, non-green background if possible; even lighting, no strong back-light.</li>
+        </ul>
+        <h3>Markers</h3>
+        <ul>
+          <li>Circular <b>bright green</b> stickers on the palpated <b>ASIS</b>, <b>PSIS</b> and <b>greater trochanter (GT)</b> of the side facing the camera.</li>
+          <li>Clothing must not cover the stickers; tight shorts / waistband lowered as needed.</li>
+        </ul>
+        <h3>Patient</h3>
+        <ul>
+          <li>Stands relaxed, weight evenly on both feet, looking straight ahead.</li>
+          <li>Arms crossed over the chest (or resting forward) so they do not hide the markers.</li>
+        </ul>
+        <h3>Measurement</h3>
+        <p><b>APT</b> = angle between the ASIS–PSIS line and the calibrated horizontal (positive = anterior tilt, ASIS lower than PSIS). This matches the APECS lateral pelvis angle. The GT marker helps label the stickers automatically and defines the top of the thigh segment (femur inclination); it does not enter the APT formula.</p>
+        <h3>AI pipeline</h3>
+        <p>BlazePose (MediaPipe) finds the person, removes the background with its segmentation mask and locates the pelvic region. Green stickers are then detected by colour and shape inside that region. The AI never moves a detected sticker — the palpated sticker is the ground truth.</p>
+      </div>
+      <div class="credit"><img src="icons/logo.svg" alt="">App by <b>Dr. Syeda Khadija</b></div>
+    </section>
+  </main>
+
+  <nav class="bottomnav" aria-label="Workflow">
+    <button data-goto="patient"><span class="ni">①</span><span>Patient</span></button>
+    <button data-goto="capture"><span class="ni">②</span><span>Capture</span></button>
+    <button data-goto="review"><span class="ni">③</span><span>Review</span></button>
+    <button data-goto="calibrate"><span class="ni">④</span><span>Calibrate</span></button>
+    <button data-goto="results"><span class="ni">⑤</span><span>Results</span></button>
+    <button data-goto="records"><span class="ni">☰</span><span>Patients</span></button>
+    <button data-goto="validation"><span class="ni">📊</span><span>Validity</span></button>
+  </nav>
+
+  <!-- AI analysis progress (Screen 3) -->
+  <div class="overlay" id="progress" hidden>
+    <div class="progress-card" role="status" aria-live="polite">
+      <div class="spinner"></div>
+      <h2>AI analysis</h2>
+      <ol class="steps" id="progressSteps">
+        <li data-step="pose">Running AI pose model</li>
+        <li data-step="seg">Segmenting person</li>
+        <li data-step="roi">Isolating pelvic ROI</li>
+        <li data-step="detect">Detecting markers</li>
+        <li data-step="label">Labeling</li>
+      </ol>
+      <p class="muted small" id="progressNote"></p>
+    </div>
+  </div>
+
+  <!-- long-press placement menu -->
+  <div class="popmenu" id="placeMenu" hidden>
+    <div class="pm-title">Place marker here</div>
+    <button data-place="ASIS">ASIS</button>
+    <button data-place="PSIS">PSIS</button>
+    <button data-place="GT">GT</button>
+    <button data-place="" class="muted">Cancel</button>
+  </div>
+
+  <dialog id="dialog">
+    <form method="dialog" class="dlg">
+      <div id="dlgBody"></div>
+      <div class="dlg-actions" id="dlgActions"></div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# Netlify headers (ignored by other hosts)
+/service-worker.js
+  Cache-Control: no-cache
+/*.wasm
+  Content-Type: application/wasm
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(self), geolocation=(), microphone=()

@@ -1,0 +1,14 @@
+{
+  "name": "ai-posturealign",
+  "version": "1.5.1",
+  "private": true,
+  "author": "Dr. Syeda Khadija",
+  "description": "AI PostureAlign – offline on-device Pelvic Tilt Analyzer (PWA). No runtime dependencies; this file only provides helper scripts.",
+  "type": "module",
+  "scripts": {
+    "fetch-vendor": "bash scripts/fetch-vendor.sh",
+    "fetch-vendor:heavy": "bash scripts/fetch-vendor.sh --heavy",
+    "test": "node scripts/run-tests.mjs",
+    "serve": "python3 -m http.server 8080"
+  }
+}

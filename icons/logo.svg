@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="AI PostureAlign logo">
+  <!-- AI PostureAlign logo — original artwork by the app author.
+       A standing figure in side view with an S-shaped spine and a tilted pelvis;
+       the coral line joins ASIS and PSIS and the wedge shows the anterior pelvic tilt angle. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1FBFB0"/>
+      <stop offset="1" stop-color="#0A6670"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".3" cy=".15" r=".8">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+  <ellipse cx="262" cy="454" rx="96" ry="13" fill="#05434a" opacity=".35"/>
+
+  <!-- back leg (lighter) and front leg -->
+  <path d="M272 352 C 286 388, 290 418, 290 448" fill="none" stroke="#BDEBE3" stroke-width="26" stroke-linecap="round"/>
+  <path d="M252 352 C 244 388, 240 418, 242 448" fill="none" stroke="#ffffff" stroke-width="28" stroke-linecap="round"/>
+
+  <!-- pelvis (tilted bowl) -->
+  <g transform="rotate(-14 262 338)">
+    <ellipse cx="262" cy="338" rx="70" ry="38" fill="#ffffff" fill-opacity=".22" stroke="#ffffff" stroke-width="7"/>
+  </g>
+
+  <!-- spine (S-curve), head, arm -->
+  <path d="M266 168 C 298 220, 234 262, 262 322" fill="none" stroke="#ffffff" stroke-width="32" stroke-linecap="round"/>
+  <path d="M268 192 C 232 214, 218 246, 226 270" fill="none" stroke="#BDEBE3" stroke-width="20" stroke-linecap="round"/>
+  <circle cx="262" cy="110" r="44" fill="#ffffff"/>
+
+  <!-- horizontal reference through ASIS + APT wedge -->
+  <path d="M120 362 H 400" stroke="#ffffff" stroke-opacity=".8" stroke-width="7" stroke-dasharray="15 11" stroke-linecap="round"/>
+  <path d="M184 362 L 354 362 A 170 170 0 0 0 349.5 323.3 Z" fill="#FFB59E" fill-opacity=".85"/>
+  <!-- ASIS–PSIS line -->
+  <path d="M184 362 L 349 324" stroke="#FF7A59" stroke-width="13" stroke-linecap="round"/>
+  <circle cx="184" cy="362" r="21" fill="#FF7A59" stroke="#ffffff" stroke-width="8"/>
+  <circle cx="349" cy="324" r="21" fill="#FF7A59" stroke="#ffffff" stroke-width="8"/>
+</svg>
