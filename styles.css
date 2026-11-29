@@ -489,3 +489,50 @@ body.in-session .toast { bottom: calc(var(--nav-h) + var(--step-h) + 24px + env(
 .hint { color: var(--muted); margin: 6px 0 0; }
 
 @media (min-width: 760px) { .viewer-wrap { height: 62vh; } }
+
+/* ---------- v2.1 polish ---------- */
+.top-logo { width: 34px; height: 34px; border-radius: 10px; margin-right: 4px; box-shadow: 0 4px 12px rgba(10, 145, 104, .25); }
+.appnav { grid-template-columns: repeat(5, 1fr); }
+.appnav button { font-size: .68rem; }
+.tile.trend-tile .tile-ic { background: var(--coral-bg); color: var(--coral); }
+.tile-label small { display: block; font-size: .75rem; color: var(--muted); font-weight: 600; }
+.tile-big { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.section-row { display: flex; justify-content: space-between; align-items: center; margin: 18px 4px 10px; font-weight: 800; font-size: 1.05rem; }
+.link-btn2 { background: none; border: 0; font: inherit; font-weight: 800; font-size: .9rem; color: var(--primary-strong); cursor: pointer; }
+@media (prefers-color-scheme: dark) { .link-btn2 { color: var(--primary); } }
+.avatar { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; flex: none; }
+.av-0 { background: var(--mint-bg); color: var(--primary-strong); } .av-1 { background: var(--sky-bg); color: var(--sky); }
+.av-2 { background: var(--coral-bg); color: var(--coral); } .av-3 { background: var(--violet-bg); color: var(--violet); }
+.hero-card { background: linear-gradient(180deg, var(--card), var(--card)); }
+
+/* trends */
+.stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+.stat-tile { background: var(--card); border-radius: 22px; padding: 14px 12px; box-shadow: var(--shadow); }
+.stat-tile small { display: flex; align-items: center; gap: 6px; font-size: .72rem; font-weight: 700; color: var(--muted); }
+.stat-tile b { display: block; font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.stat-tile span { font-size: .72rem; color: var(--muted); font-weight: 600; }
+.sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+.sw.pre { background: var(--c-pre); } .sw.post { background: var(--c-post); }
+:root { --c-pre: #3d8bfd; --c-post: #0a9168; --c-grid: #eceff4; --c-axis: #8e96a3; }
+@media (prefers-color-scheme: dark) { :root { --c-post: #12b886; --c-grid: #262b33; --c-axis: #8e96a3; } }
+.chart-card h2 { margin-bottom: 2px; }
+.chart-sub { color: var(--muted); font-size: .8rem; font-weight: 600; margin-bottom: 8px; }
+.legend { display: flex; gap: 14px; font-size: .8rem; font-weight: 700; color: var(--fg-2); margin: 4px 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart { position: relative; }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart text { font-family: inherit; }
+.tip { position: absolute; pointer-events: none; background: #101418; color: #fff; font-size: .78rem; font-weight: 700; padding: 8px 10px; border-radius: 12px; white-space: nowrap; transform: translate(-50%, -110%); box-shadow: 0 6px 18px rgba(0,0,0,.25); z-index: 2; }
+.tip[hidden] { display: none; }
+.trend-table { width: 100%; border-collapse: collapse; font-size: .86rem; font-variant-numeric: tabular-nums; }
+.trend-table th { text-align: left; color: var(--muted); font-size: .72rem; padding: 6px 4px; }
+.trend-table td { padding: 8px 4px; border-top: 1px solid var(--line); }
+.empty-card { text-align: center; padding: 30px 18px; }
+.empty-card img { width: 72px; height: 72px; border-radius: 20px; opacity: .9; }
+
+/* charts & gauge: do not inherit the outline-icon svg style */
+.chart svg, svg.gauge { fill: currentColor; stroke: none; stroke-width: 1; color: var(--fg-2); }
+.chart svg text, svg.gauge text { stroke: none; }
+.chart svg rect[data-tip] { fill: transparent; stroke: none; cursor: pointer; }
+.viewer-wrap { background: #e9edf2; }
+@media (prefers-color-scheme: dark) { .viewer-wrap { background: #0b0e12; } }

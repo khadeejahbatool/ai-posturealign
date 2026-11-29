@@ -46,6 +46,7 @@
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></symbol>
       <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 3l3 3-3 3"/><path d="M4 12V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v3a3 3 0 0 1-3 3H4"/></symbol>
       <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+      <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3.5 19.5h17"/><path d="m4 15 5-5 4 3.5 7-7.5"/><path d="M15 6h5v5"/></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
     </defs>
   </svg>
@@ -60,6 +61,7 @@
   <!-- ============ top bar ============ -->
   <header class="topbar">
     <button class="icon-btn back" id="topBack" aria-label="Back" hidden><svg><use href="#i-back"/></svg></button>
+    <img src="icons/logo.svg" alt="" class="top-logo" id="topLogo">
     <div class="top-title" id="pageTitle">Align AI</div>
     <div class="top-actions">
       <span id="offlineBadge" hidden>Caching…</span>
@@ -93,12 +95,19 @@
           <span class="tile-num" id="homeAnalyses">0</span>
           <span class="tile-label">Analyses</span>
         </button>
+        <button class="tile wide trend-tile" data-goto="trends">
+          <span class="tile-ic"><svg><use href="#i-trend"/></svg></span>
+          <span class="tile-label">Average pelvic tilt<small id="homeAvgSub">Pre sessions</small></span>
+          <span class="tile-big" id="homeAvg">—</span>
+        </button>
         <button class="tile wide" data-goto="validation" id="homeValidity">
           <span class="tile-ic"><svg><use href="#i-check"/></svg></span>
           <span class="tile-label">Validity</span>
           <span class="tile-status" id="homeValidityStatus">Collecting data</span>
         </button>
       </div>
+      <div class="section-row"><span>Recent patients</span><button class="link-btn2" data-goto="records">See all</button></div>
+      <div id="homeRecent"></div>
       <button class="link-row" data-goto="protocol">
         <span class="lr-ic coral"><svg><use href="#i-camera"/></svg></span>
         <span class="lr-text"><b>How to take the photo</b><small>Side view · 3 m · stickers on ASIS, PSIS, GT</small></span>
@@ -317,6 +326,11 @@
       <p class="muted center empty" id="recEmpty" hidden>No patients yet.</p>
     </section>
 
+    <!-- ================= TRENDS ================= -->
+    <section class="screen" id="screen-trends" data-title="Trends" hidden>
+      <div id="trendsBody"></div>
+    </section>
+
     <!-- ================= PATIENT PROFILE ================= -->
     <section class="screen" id="screen-profile" data-title="Patient" hidden>
       <div id="profileBody"></div>
@@ -399,6 +413,7 @@
           </div>
           <label>Body outline threshold <output id="oMaskT"></output><input type="range" id="sMaskT" min="0.2" max="0.9" step="0.05"></label>
           <label>Body outline margin (px) <output id="oMaskD"></output><input type="range" id="sMaskD" min="0" max="60" step="1"></label>
+          <label class="toggle-row"><span>White background behind patient</span><input type="checkbox" id="sWhiteBg" class="switch"></label>
           <label class="toggle-row"><span>Grid on saved image</span><input type="checkbox" id="sGrid" class="switch"></label>
           <label class="toggle-row"><span>Pelvic area box on saved image</span><input type="checkbox" id="sExpROI" class="switch"></label>
           <label class="toggle-row"><span>Thigh line on saved image</span><input type="checkbox" id="sFemur" class="switch"></label>
@@ -447,6 +462,7 @@
   <nav class="appnav" aria-label="App">
     <button data-goto="home"><svg><use href="#i-home"/></svg><span>Home</span></button>
     <button data-goto="records"><svg><use href="#i-users"/></svg><span>Patients</span></button>
+    <button data-goto="trends"><svg><use href="#i-trend"/></svg><span>Trends</span></button>
     <button data-goto="validation"><svg><use href="#i-check"/></svg><span>Validity</span></button>
     <button data-goto="settings"><svg><use href="#i-settings"/></svg><span>Settings</span></button>
   </nav>

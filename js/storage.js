@@ -73,7 +73,7 @@ export const DEFAULT_SETTINGS = {
   maskThreshold: 0.5,
   maskDilatePx: 12,
   model: 'full',
-  showROI: false, showSkeleton: false, showMask: false, uiVersion: 2, showGrid: false, showFemur: true,
+  showROI: false, showSkeleton: false, showMask: false, uiVersion: 2, whiteBg: true, showGrid: false, showFemur: true,
   exportROI: false, exportGrid: false,
   lastSession: 'Pre', lastSide: 'L', lastExaminer: '',
   valLoaLimit: 3, valTarget: 30, valIccMin: 0.75, csvNames: false,

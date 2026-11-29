@@ -95,9 +95,9 @@ const confirmDlg = (msg, yes = 'Yes', cls = 'primary') =>
 let current = 'patient';
 /** Photos whose long side is below this are treated as low resolution. */
 const LOW_RES_PX = 2000;
-const SCREENS = ['home', 'patient', 'capture', 'review', 'calibrate', 'results', 'records', 'profile', 'validation', 'settings', 'protocol'];
+const SCREENS = ['home', 'trends', 'patient', 'capture', 'review', 'calibrate', 'results', 'records', 'profile', 'validation', 'settings', 'protocol'];
 const SESSION_STEPS = ['patient', 'capture', 'review', 'calibrate', 'results'];
-const APP_TAB = { home: 'home', records: 'records', profile: 'records', validation: 'validation', settings: 'settings' };
+const APP_TAB = { home: 'home', trends: 'trends', records: 'records', profile: 'records', validation: 'validation', settings: 'settings' };
 let prevScreen = 'home';
 
 function go(name) {
@@ -114,6 +114,7 @@ function go(name) {
   for (const s of SCREENS) $('#screen-' + s).hidden = s !== name;
   $('#pageTitle').textContent = $('#screen-' + name).dataset.title || 'Align AI';
   $('#topBack').hidden = !['profile', 'protocol'].includes(name);
+  $('#topLogo').hidden = name !== 'home';
   const inSession = SESSION_STEPS.includes(name);
   document.body.classList.toggle('in-session', inSession);
   $('#stepbar').hidden = !inSession;
@@ -122,7 +123,7 @@ function go(name) {
   $$('.appnav button').forEach(b => b.classList.toggle('active', b.dataset.goto === APP_TAB[name]));
   updateNav();
   window.scrollTo(0, 0);
-  const enter = { home: enterHome, patient: enterPatient, review: enterReview, calibrate: enterCalibrate, results: enterResults, records: renderRecords, profile: renderProfile, validation: renderValidation, settings: enterSettings, capture: enterCapture };
+  const enter = { home: enterHome, trends: renderTrends, patient: enterPatient, review: enterReview, calibrate: enterCalibrate, results: enterResults, records: renderRecords, profile: renderProfile, validation: renderValidation, settings: enterSettings, capture: enterCapture };
   if (enter[name]) enter[name]();
 }
 
@@ -161,6 +162,17 @@ async function enterHome() {
   const pts = buildPatients(all);
   $('#homePatients').textContent = pts.length;
   $('#homeAnalyses').textContent = all.length;
+  const tr = trendData(pts);
+  $('#homeAvg').textContent = Number.isFinite(tr.avgPre) ? `${fmt2(tr.avgPre)}°` : '—';
+  $('#homeAvgSub').textContent = Number.isFinite(tr.avgPre) ? `Pre sessions · ${tr.nPre} patients` : 'No data yet';
+  const recent = [...pts].sort((a, b) => (b.last || '').localeCompare(a.last || '')).slice(0, 3);
+  $('#homeRecent').innerHTML = recent.length ? `<ul class="pat-list">${recent.map(p => {
+    const x = p.sessions.Post || p.sessions.Pre;
+    return `<li data-key="${esc(p.key)}"><div class="avatar av-${p.serial % 4}">${esc((p.name || p.id).trim().charAt(0).toUpperCase())}</div>
+      <div class="pat-main"><div class="pat-name">${esc(p.name || p.id)}</div><div class="pat-sub">${esc(p.id)} · ${new Date(p.last).toLocaleDateString()}</div></div>
+      <div class="rec-apt">${x && Number.isFinite(x.app) ? fmt2(x.app) + '°' : ''}</div></li>`;
+  }).join('')}</ul>` : `<div class="card empty-card"><img src="icons/logo.svg" alt=""><p class="muted">Your patients will appear here.</p></div>`;
+  $$('#homeRecent li').forEach(li => li.addEventListener('click', () => openProfile(li.dataset.key)));
   const v = buildValidation(all, { loaLimit: settings.valLoaLimit, target: settings.valTarget, iccMin: settings.valIccMin });
   const vd = v.pairs[0].verdict;
   const st = $('#homeValidityStatus');
@@ -168,6 +180,146 @@ async function enterHome() {
   updateNavLight(v);
   const h = new Date().getHours();
   $('#homeHello').textContent = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
+/* ---------- trends ---------- */
+const mean = a => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN);
+
+/** Per-patient latest Trial-1 APT for Pre and Post, plus averages and change. */
+function trendData(pts) {
+  const rows = pts.map(p => ({
+    serial: p.serial, key: p.key, name: p.name || p.id, id: p.id,
+    pre: p.sessions.Pre ? p.sessions.Pre.app : NaN, post: p.sessions.Post ? p.sessions.Post.app : NaN,
+    preDate: p.sessions.Pre && p.sessions.Pre.t1 ? p.sessions.Pre.t1.Timestamp : null,
+    postDate: p.sessions.Post && p.sessions.Post.t1 ? p.sessions.Post.t1.Timestamp : null,
+  }));
+  const pre = rows.filter(r => Number.isFinite(r.pre)), post = rows.filter(r => Number.isFinite(r.post));
+  const paired = rows.filter(r => Number.isFinite(r.pre) && Number.isFinite(r.post));
+  return {
+    rows, avgPre: mean(pre.map(r => r.pre)), avgPost: mean(post.map(r => r.post)),
+    change: mean(paired.map(r => r.post - r.pre)), nPre: pre.length, nPost: post.length, nPaired: paired.length,
+  };
+}
+
+/** Clean axis ticks. */
+function niceTicks(lo, hi) {
+  const span = hi - lo, step = span > 40 ? 10 : 5;
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step;
+  const t = []; for (let v = a; v <= b + 1e-9; v += step) t.push(v);
+  return t;
+}
+
+function attachTips(box, svg) {
+  const tip = box.querySelector('.tip');
+  svg.querySelectorAll('[data-tip]').forEach(el => {
+    const show = () => {
+      const bb = box.getBoundingClientRect(), eb = el.getBoundingClientRect();
+      tip.textContent = el.dataset.tip; tip.hidden = false;
+      tip.style.left = `${Math.min(bb.width - 60, Math.max(60, eb.left - bb.left + eb.width / 2))}px`;
+      tip.style.top = `${eb.top - bb.top}px`;
+    };
+    el.addEventListener('pointerenter', show);
+    el.addEventListener('click', show);
+    el.addEventListener('pointerleave', () => { tip.hidden = true; });
+  });
+}
+
+/** Dumbbell chart: each patient's Pre (blue) and Post (green) APT, with the Pre average. */
+function patientChart(box, t) {
+  const rows = t.rows.filter(r => Number.isFinite(r.pre) || Number.isFinite(r.post));
+  const W = Math.max(300, box.clientWidth || 340), H = 230, L = 34, R = 12, T = 14, B = 26;
+  const vals = rows.flatMap(r => [r.pre, r.post]).filter(Number.isFinite);
+  const ticks = niceTicks(Math.min(0, ...vals), Math.max(10, ...vals));
+  const y0 = ticks[0], y1 = ticks[ticks.length - 1];
+  const Y = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  const step = (W - L - R) / Math.max(1, rows.length);
+  const X = i => L + step * (i + 0.5);
+  let g = '';
+  for (const tk of ticks) g += `<line x1="${L}" x2="${W - R}" y1="${Y(tk)}" y2="${Y(tk)}" stroke-width="1" style="stroke:var(--c-grid)"/><text x="${L - 6}" y="${Y(tk) + 4}" text-anchor="end" font-size="10" font-weight="600" style="fill:var(--c-axis)">${tk}°</text>`;
+  if (Number.isFinite(t.avgPre)) g += `<line x1="${L}" x2="${W - R}" y1="${Y(t.avgPre)}" y2="${Y(t.avgPre)}" stroke-width="1.5" stroke-opacity=".55" style="stroke:var(--fg-2)"/><text x="${W - R}" y="${Y(t.avgPre) - 5}" text-anchor="end" font-size="10" font-weight="800" style="fill:var(--fg-2)">Pre avg ${fmt2(t.avgPre)}°</text>`;
+  const labelEvery = Math.ceil(rows.length / 12);
+  rows.forEach((r, i) => {
+    const x = X(i);
+    if (Number.isFinite(r.pre) && Number.isFinite(r.post)) g += `<line x1="${x}" x2="${x}" y1="${Y(r.pre)}" y2="${Y(r.post)}" stroke-opacity=".45" stroke-width="2" style="stroke:var(--c-axis)"/>`;
+    const tipText = `#${r.serial} ${r.name}: ${Number.isFinite(r.pre) ? 'Pre ' + fmt2(r.pre) + '°' : ''}${Number.isFinite(r.pre) && Number.isFinite(r.post) ? ' · ' : ''}${Number.isFinite(r.post) ? 'Post ' + fmt2(r.post) + '°' : ''}`;
+    for (const [v, c] of [[r.pre, 'var(--c-pre)'], [r.post, 'var(--c-post)']]) {
+      if (!Number.isFinite(v)) continue;
+      g += `<circle cx="${x}" cy="${Y(v)}" r="5" stroke-width="2" style="fill:${c};stroke:var(--card)"/>`;
+    }
+    g += `<rect x="${x - step / 2}" y="${T}" width="${step}" height="${H - T - B}" fill="transparent" data-tip="${esc(tipText)}"/>`;
+    if (i % labelEvery === 0) g += `<text x="${x}" y="${H - 8}" text-anchor="middle" font-size="10" font-weight="600" style="fill:var(--c-axis)">${r.serial}</text>`;
+  });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pelvic tilt of each patient, Pre and Post">${g}</svg><div class="tip" hidden></div>`;
+  attachTips(box, box.querySelector('svg'));
+}
+
+/** Running average of APT over time, Pre and Post as two lines. */
+function timeChart(box, t) {
+  const series = [['pre', 'preDate', 'var(--c-pre)', 'Pre'], ['post', 'postDate', 'var(--c-post)', 'Post']].map(([k, dk, c, name]) => {
+    const pts = t.rows.filter(r => Number.isFinite(r[k]) && r[dk]).map(r => ({ d: new Date(r[dk]).getTime(), v: r[k] })).sort((a, b) => a.d - b.d);
+    let sum = 0;
+    return { c, name, pts: pts.map((p, i) => { sum += p.v; return { d: p.d, v: sum / (i + 1), n: i + 1 }; }) };
+  }).filter(s => s.pts.length);
+  if (!series.length) { box.innerHTML = '<p class="muted small">No data yet.</p>'; return; }
+  const W = Math.max(300, box.clientWidth || 340), H = 200, L = 34, R = 56, T = 14, B = 26;
+  const all = series.flatMap(s => s.pts);
+  const ticks = niceTicks(Math.min(...all.map(p => p.v)) - 2, Math.max(...all.map(p => p.v)) + 2);
+  const y0 = ticks[0], y1 = ticks[ticks.length - 1];
+  const d0 = Math.min(...all.map(p => p.d)), d1 = Math.max(...all.map(p => p.d)) || d0 + 1;
+  const X = d => L + (d1 === d0 ? 0.5 : (d - d0) / (d1 - d0)) * (W - L - R);
+  const Y = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  let g = '';
+  for (const tk of ticks) g += `<line x1="${L}" x2="${W - R}" y1="${Y(tk)}" y2="${Y(tk)}" stroke-width="1" style="stroke:var(--c-grid)"/><text x="${L - 6}" y="${Y(tk) + 4}" text-anchor="end" font-size="10" font-weight="600" style="fill:var(--c-axis)">${tk}°</text>`;
+  const fmtD = ms => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  g += `<text x="${L}" y="${H - 8}" font-size="10" font-weight="600" style="fill:var(--c-axis)">${fmtD(d0)}</text><text x="${W - R}" y="${H - 8}" text-anchor="end" font-size="10" font-weight="600" style="fill:var(--c-axis)">${fmtD(d1)}</text>`;
+  for (const s of series) {
+    const path = s.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.d).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(' ');
+    g += `<path d="${path}" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" style="stroke:${s.c}"/>`;
+    const e = s.pts[s.pts.length - 1];
+    g += `<circle cx="${X(e.d)}" cy="${Y(e.v)}" r="5" stroke-width="2" style="fill:${s.c};stroke:var(--card)"/>`;
+    g += `<text x="${X(e.d) + 9}" y="${Y(e.v) + 4}" font-size="11" font-weight="800" style="fill:var(--fg)">${fmt2(e.v)}°</text>`;
+    for (const p of s.pts) g += `<circle cx="${X(p.d)}" cy="${Y(p.v)}" r="12" fill="transparent" data-tip="${s.name} average after ${p.n} patient${p.n === 1 ? '' : 's'}: ${fmt2(p.v)}° (${fmtD(p.d)})"/>`;
+  }
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Average pelvic tilt over time">${g}</svg><div class="tip" hidden></div>`;
+  attachTips(box, box.querySelector('svg'));
+}
+
+async function renderTrends() {
+  let all = [];
+  try { all = await store.listRecords(); } catch { /* storage unavailable */ }
+  const t = trendData(buildPatients(all));
+  const body = $('#trendsBody');
+  if (!t.nPre && !t.nPost) {
+    body.innerHTML = `<div class="card empty-card"><img src="icons/logo.svg" alt=""><h2>No trends yet</h2><p class="muted">Analyse your first patient and the averages will appear here.</p></div>`;
+    return;
+  }
+  const ch = t.change;
+  body.innerHTML = `
+    <div class="stat-row">
+      <div class="stat-tile"><small><i class="sw pre"></i>Pre average</small><b>${Number.isFinite(t.avgPre) ? fmt2(t.avgPre) + '°' : '—'}</b><span>${t.nPre} patients</span></div>
+      <div class="stat-tile"><small><i class="sw post"></i>Post average</small><b>${Number.isFinite(t.avgPost) ? fmt2(t.avgPost) + '°' : '—'}</b><span>${t.nPost} patients</span></div>
+      <div class="stat-tile"><small>Mean change</small><b>${Number.isFinite(ch) ? (ch > 0 ? '+' : '') + fmt2(ch) + '°' : '—'}</b><span>${t.nPaired} with both</span></div>
+    </div>
+    <div class="card chart-card">
+      <h2>Pelvic tilt by patient</h2>
+      <div class="chart-sub">Tap a patient to see the values</div>
+      <div class="legend"><span><i class="sw pre"></i>Pre</span><span><i class="sw post"></i>Post</span></div>
+      <div class="chart" id="chartPatients"></div>
+    </div>
+    <div class="card chart-card">
+      <h2>Average over time</h2>
+      <div class="chart-sub">Running average as patients are added</div>
+      <div class="legend"><span><i class="sw pre"></i>Pre</span><span><i class="sw post"></i>Post</span></div>
+      <div class="chart" id="chartTime"></div>
+    </div>
+    <details class="card more">
+      <summary>Table</summary>
+      <div><table class="trend-table"><tr><th>#</th><th>Patient</th><th>Pre</th><th>Post</th><th>Change</th></tr>
+      ${t.rows.map(r => `<tr><td class="muted">${r.serial}</td><td>${esc(r.name)}</td><td>${Number.isFinite(r.pre) ? fmt2(r.pre) + '°' : '—'}</td><td>${Number.isFinite(r.post) ? fmt2(r.post) + '°' : '—'}</td><td>${Number.isFinite(r.pre) && Number.isFinite(r.post) ? ((r.post - r.pre) > 0 ? '+' : '') + fmt2(r.post - r.pre) + '°' : '—'}</td></tr>`).join('')}
+      </table></div>
+    </details>`;
+  patientChart($('#chartPatients'), t);
+  timeChart($('#chartTime'), t);
 }
 
 function startNewSession() {
@@ -216,6 +368,7 @@ function initPatient() {
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = $('#pName').value.trim();
+    if (!$('#pId').value.trim()) $('#pId').value = nextPatientId((await store.listRecords().catch(() => [])));
     const id = $('#pId').value.trim();
     const err = (msg, el) => { $('#patientError').textContent = msg; $('#patientError').hidden = false; el.focus(); };
     if (!name) return err('Patient name is required.', $('#pName'));
@@ -240,7 +393,7 @@ async function enterPatient() {
   try { knownPatients = buildPatients(await store.listRecords()); } catch { knownPatients = []; }
   $('#patientNames').innerHTML = knownPatients.filter(p => p.name).map(p => `<option value="${esc(p.name)}">#${p.serial} · ${esc(p.id)}</option>`).join('');
   $('#patientIds').innerHTML = knownPatients.map(p => `<option value="${esc(p.id)}">#${p.serial}${p.name ? ' · ' + esc(p.name) : ''}</option>`).join('');
-  if (!$('#pId').value.trim() && !$('#pName').value.trim()) $('#pId').value = nextPatientId(knownPatients.map(p => ({ Patient_ID: p.id })));
+  if (!$('#pId').value.trim()) $('#pId').value = nextPatientId(knownPatients.map(p => ({ Patient_ID: p.id })));
   showKnown();
 }
 
@@ -254,8 +407,48 @@ function showKnown() {
   el.hidden = false;
 }
 
+/**
+ * Display copy of the photo with everything around the patient replaced by white,
+ * using the body outline (segmentation mask). Measurements always use the original
+ * photo. Detected stickers are always kept visible (the area around them is copied
+ * from the original even if it lies outside the outline).
+ */
+function whiteBackground(img, mask, keep = [], keepR = 20) {
+  const W = img.width, H = img.height;
+  const mc = document.createElement('canvas');
+  mc.width = mask.width; mc.height = mask.height;
+  const mctx = mc.getContext('2d');
+  const id = mctx.createImageData(mask.width, mask.height);
+  const d = mask.data;
+  for (let i = 0; i < d.length; i++) {
+    const a = Math.max(0, Math.min(1, (d[i] - 0.25) / 0.4));
+    id.data[i * 4 + 3] = Math.round(a * 255);
+  }
+  mctx.putImageData(id, 0, 0);
+  const out = document.createElement('canvas');
+  out.width = W; out.height = H;
+  const o = out.getContext('2d');
+  o.drawImage(img, 0, 0);
+  o.globalCompositeOperation = 'destination-in';
+  o.imageSmoothingEnabled = true; o.imageSmoothingQuality = 'high';
+  try { o.filter = `blur(${Math.max(1, (W / mask.width) * 1.2).toFixed(1)}px)`; } catch { /* no canvas filters */ }
+  o.drawImage(mc, 0, 0, W, H);
+  o.filter = 'none';
+  o.globalCompositeOperation = 'destination-over';
+  o.fillStyle = '#ffffff';
+  o.fillRect(0, 0, W, H);
+  o.globalCompositeOperation = 'source-over';
+  for (const k of keep) {
+    o.save(); o.beginPath(); o.arc(k.x, k.y, keepR, 0, Math.PI * 2); o.clip(); o.drawImage(img, 0, 0); o.restore();
+  }
+  return out;
+}
+
+/** Image shown in the viewers and saved images. */
+function displayImage() { return settings.whiteBg !== false && state.viewImage ? state.viewImage : state.image; }
+
 function resetAnalysis() {
-  Object.assign(state, { image: null, imageInfo: null, pose: null, detection: null, ai: null, markers: null, origin: null, confirmed: null, history: [], future: [], savedId: null, warnings: [], annotCache: null });
+  Object.assign(state, { image: null, viewImage: null, imageInfo: null, pose: null, detection: null, ai: null, markers: null, origin: null, confirmed: null, history: [], future: [], savedId: null, warnings: [], annotCache: null });
   state.cal = { mode: 'none', deg: 0, manual: 0, sensor: null, lines: {} };
   $('#rApecs').value = '';
   updateNav();
@@ -392,10 +585,10 @@ async function analyze({ reusePose = false } = {}) {
   }
   if (pose.error) {
     progress('pose', 'warn');
-    warnings.push({ err: true, msg: `AI pose model unavailable (${pose.error}). Falling back to colour-only detection on the whole image.` });
+    warnings.push({ err: true, msg: `Body detection is not available right now (${pose.error}). Stickers were searched in the whole photo.` });
   } else if (!pose.found) {
     progress('pose', 'warn');
-    warnings.push({ err: true, msg: 'No person detected by the AI pose model. Check framing/lighting. Searching the whole image for green markers instead.' });
+    warnings.push({ err: true, msg: 'No person found in the photo. Check framing and light — stickers were searched in the whole photo.' });
   } else progress('pose', 'done');
 
   // ---- 2. segmentation ----
@@ -406,7 +599,7 @@ async function analyze({ reusePose = false } = {}) {
     pose.dilatePx = Math.max(settings.maskDilatePx, 0.03 * Lpx);
     pose.personMask = buildPersonMask(pose.mask, W, H, settings.maskThreshold, pose.dilatePx);
     pose.maskCanvas = maskToCanvas(pose.personMask);
-    if (pose.personMask.coverage < 0.01) warnings.push({ msg: 'AI segmentation found very little of the person — mask ignored.' });
+    if (pose.personMask.coverage < 0.01) warnings.push({ msg: 'The body outline was unclear, so the background was kept.' });
     progress('seg', 'done');
   } else progress('seg', 'warn');
 
@@ -419,7 +612,7 @@ async function analyze({ reusePose = false } = {}) {
     if (v.hip < 0.5 && v.otherHip < 0.5) warnings.push({ msg: `Low landmark visibility (hip ${Math.round(v.hip * 100)}%). ROI may be inaccurate — verify markers.` });
     if (pose.roiInfo.swapped) warnings.push({ msg: 'Selected-side hip had low visibility; the other hip landmark was used for the ROI.' });
     if (pose.facing.facing && pose.facing.facing !== side) {
-      warnings.push({ err: true, msg: 'AI detected the patient facing the opposite direction — please check the Side selection.' });
+      warnings.push({ err: true, msg: 'The patient seems to face the other way — please check Left / Right lateral.' });
     }
     progress('roi', 'done');
   } else progress('roi', 'warn');
@@ -462,6 +655,15 @@ async function analyze({ reusePose = false } = {}) {
   for (const w of det.warnings) warnings.push({ msg: w });
   state.warnings = warnings;
   state.analysisMs = performance.now() - t0;
+  // white-background display copy (keeps detected stickers visible)
+  state.viewImage = null;
+  if (pose.found && pose.mask && pose.personMask && pose.personMask.coverage >= 0.01) {
+    try {
+      const keep = ROLES.filter(rr => det.markers[rr].source === 'auto').map(rr => det.markers[rr]);
+      const keepR = pose.roiInfo ? Math.max(10, 0.06 * pose.roiInfo.L) : 20;
+      state.viewImage = whiteBackground(state.image, pose.mask, keep, keepR);
+    } catch (e) { console.warn('white background failed', e); }
+  }
   state.focusPending = true;
   progress('label', 'done');
   await frame();
@@ -657,10 +859,10 @@ function focusPelvis(v) {
 
 let reviewImage = null;
 function enterReview() {
-  if (reviewImage !== state.image || state.focusPending) {
-    reviewViewer.setImage(state.image);
+  if (reviewImage !== displayImage() || state.focusPending) {
+    reviewViewer.setImage(displayImage());
     focusPelvis(reviewViewer);
-    reviewImage = state.image; state.focusPending = false;
+    reviewImage = displayImage(); state.focusPending = false;
   }
   refreshReview();
 }
@@ -944,7 +1146,7 @@ function annotState() {
   const res = currentResults();
   const p = state.patient;
   return {
-    image: state.image,
+    image: displayImage(),
     markers: state.markers,
     res,
     calDeg: state.cal.deg,
@@ -958,7 +1160,7 @@ function annotState() {
 
 /** Full-resolution annotated canvas (cached until markers/calibration/options change). */
 function annotated() {
-  const key = JSON.stringify([state.markers, state.cal.deg, settings.exportGrid, settings.exportROI, settings.showFemur, state.patient]);
+  const key = JSON.stringify([state.markers, state.cal.deg, settings.exportGrid, settings.exportROI, settings.showFemur, settings.whiteBg !== false, !!state.viewImage, state.patient]);
   if (state.annotCache && state.annotCache.key === key) return state.annotCache;
   const canvas = ex.renderAnnotated(annotState(), { grid: settings.exportGrid, roi: settings.exportROI, femur: settings.showFemur });
   state.annotCache = { key, canvas, jpeg: null, png: null };
@@ -1029,13 +1231,8 @@ async function updateResultAgreement() {
   let html = '';
   if (res && Number.isFinite(apecs)) {
     const d = res.apt - apecs, ok = Math.abs(d) <= settings.valLoaLimit;
-    html += `<div>This patient: App − APECS = <b>${d >= 0 ? '+' : ''}${fmt2(d)}°</b> ${ok ? `<span class="ok-txt">✓ within ±${fmt2(settings.valLoaLimit)}°</span>` : `<span class="bad-txt">✗ outside ±${fmt2(settings.valLoaLimit)}°</span>`}</div>`;
-  } else html += '<div class="muted">Enter the APECS value to see the agreement for this patient.</div>';
-  try {
-    const v = buildValidation(await store.listRecords(), { loaLimit: settings.valLoaLimit, target: settings.valTarget, iccMin: settings.valIccMin });
-    html += `<div style="margin-top:6px">${lightBadge(v.pairs[0].verdict, true)}</div><div class="muted" style="margin-top:4px">Study validity so far: ${esc(validityLine(v))}</div>`;
-    updateNavLight(v);
-  } catch { /* storage unavailable */ }
+    html += `<div>Difference <b>${d >= 0 ? '+' : ''}${fmt2(d)}°</b> · ${ok ? `<span class="ok-txt">✓ good agreement</span>` : `<span class="bad-txt">✗ more than ±${fmt2(settings.valLoaLimit)}°</span>`}</div>`;
+  }
   el.innerHTML = html;
 }
 
@@ -1095,7 +1292,7 @@ async function saveCurrent({ auto = false } = {}) {
   const unconfirmed = ROLES.filter(r => markerStatus(r) === 'Manual (estimated)');
   if (unconfirmed.length) {
     if (auto) { $('#saveBtn').textContent = '💾 Save record (confirm estimated markers first)'; return null; }
-    if (!(await confirmDlg(`${unconfirmed.join(', ')} ${unconfirmed.length > 1 ? 'are' : 'is'} still at an AI-estimated position and not confirmed. Save anyway?`, 'Save anyway'))) return null;
+    if (!(await confirmDlg(`${unconfirmed.join(', ')} ${unconfirmed.length > 1 ? 'are' : 'is'} still at an estimated position and not confirmed. Save anyway?`, 'Save anyway'))) return null;
   }
   // never lose an APECS value entered elsewhere (Validation table / patient profile)
   if (state.savedId && $('#rApecs').value.trim() === '') {
@@ -1744,6 +1941,7 @@ function enterSettings() {
   bind('#sMaskD', '#oMaskD', 'maskDilatePx', v => `${v}px`);
   $$('input[name="model"]').forEach(r => { r.checked = r.value === settings.model; r.onchange = () => { settings.model = r.value; store.saveSettings(settings); toast(`Model: ${r.value}. Applies to the next analysis.`); }; });
   const tog = (id, key) => { const el = $(id); el.checked = !!settings[key]; el.onchange = () => { settings[key] = el.checked; state.annotCache = null; store.saveSettings(settings); }; };
+  tog('#sWhiteBg', 'whiteBg');
   tog('#sGrid', 'exportGrid'); tog('#sExpROI', 'exportROI'); tog('#sFemur', 'showFemur');
   swatch();
   $$('.preset').forEach(b => { const p = COLOUR_PRESETS[b.dataset.preset]; b.classList.toggle('active', p.hMin === settings.hMin && p.hMax === settings.hMax); });

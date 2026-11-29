@@ -434,7 +434,7 @@ export function detectMarkers(o) {
     rejectedTriple = best;
     best = null;
     warnings.push('Automatic detection rejected — the green spots found are not anatomically plausible (' + rejectedTriple.probs.join('; ') +
-      '). Markers were placed at AI-estimated positions: drag each one onto its sticker.');
+      '). Markers were placed at estimated positions: drag each one onto its sticker.');
   }
   if (best) {
     for (const r of ROLES) {

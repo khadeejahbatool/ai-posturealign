@@ -1,40 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Align AI logo">
-  <!-- Align AI logo — original artwork by the app author.
-       A standing figure in side view with an S-shaped spine and a tilted pelvis;
-       the coral line joins ASIS and PSIS and the wedge shows the anterior pelvic tilt angle. -->
+  <!-- Align AI logo — original mark. The letter "A" (Align); its crossbar is a tilted
+       pelvis line (ASIS–PSIS) with two marker dots, measured against a dashed level line. -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2BD9A8"/>
-      <stop offset="1" stop-color="#0A8F69"/>
+      <stop offset="0" stop-color="#34E0B0"/>
+      <stop offset=".55" stop-color="#12B886"/>
+      <stop offset="1" stop-color="#0A7F5E"/>
     </linearGradient>
-    <radialGradient id="glow" cx=".3" cy=".15" r=".8">
-      <stop offset="0" stop-color="#ffffff" stop-opacity=".28"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    <radialGradient id="shine" cx=".25" cy=".1" r=".9">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".35"/>
+      <stop offset=".6" stop-color="#ffffff" stop-opacity="0"/>
     </radialGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#04392a" flood-opacity=".28"/>
+    </filter>
   </defs>
-  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
-  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
-  <ellipse cx="262" cy="454" rx="96" ry="13" fill="#05434a" opacity=".35"/>
-
-  <!-- back leg (lighter) and front leg -->
-  <path d="M272 352 C 286 388, 290 418, 290 448" fill="none" stroke="#BDEBE3" stroke-width="26" stroke-linecap="round"/>
-  <path d="M252 352 C 244 388, 240 418, 242 448" fill="none" stroke="#ffffff" stroke-width="28" stroke-linecap="round"/>
-
-  <!-- pelvis (tilted bowl) -->
-  <g transform="rotate(-14 262 338)">
-    <ellipse cx="262" cy="338" rx="70" ry="38" fill="#ffffff" fill-opacity=".22" stroke="#ffffff" stroke-width="7"/>
+  <rect width="512" height="512" rx="120" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="120" fill="url(#shine)"/>
+  <g filter="url(#soft)">
+    <!-- the A -->
+    <path d="M256 104 L 140 404" stroke="#ffffff" stroke-width="52" stroke-linecap="round"/>
+    <path d="M256 104 L 372 404" stroke="#ffffff" stroke-width="52" stroke-linecap="round"/>
+    <!-- level line -->
+    <path d="M118 318 H 394" stroke="#ffffff" stroke-opacity=".7" stroke-width="8" stroke-dasharray="14 12" stroke-linecap="round"/>
+    <!-- tilted pelvis crossbar with markers -->
+    <path d="M176 318 L 340 270" stroke="#FF6B57" stroke-width="22" stroke-linecap="round"/>
+    <circle cx="176" cy="318" r="24" fill="#FF6B57" stroke="#ffffff" stroke-width="10"/>
+    <circle cx="340" cy="270" r="24" fill="#FF6B57" stroke="#ffffff" stroke-width="10"/>
   </g>
-
-  <!-- spine (S-curve), head, arm -->
-  <path d="M266 168 C 298 220, 234 262, 262 322" fill="none" stroke="#ffffff" stroke-width="32" stroke-linecap="round"/>
-  <path d="M268 192 C 232 214, 218 246, 226 270" fill="none" stroke="#BDEBE3" stroke-width="20" stroke-linecap="round"/>
-  <circle cx="262" cy="110" r="44" fill="#ffffff"/>
-
-  <!-- horizontal reference through ASIS + APT wedge -->
-  <path d="M120 362 H 400" stroke="#ffffff" stroke-opacity=".8" stroke-width="7" stroke-dasharray="15 11" stroke-linecap="round"/>
-  <path d="M184 362 L 354 362 A 170 170 0 0 0 349.5 323.3 Z" fill="#FFB59E" fill-opacity=".85"/>
-  <!-- ASIS–PSIS line -->
-  <path d="M184 362 L 349 324" stroke="#FF7A59" stroke-width="13" stroke-linecap="round"/>
-  <circle cx="184" cy="362" r="21" fill="#FF7A59" stroke="#ffffff" stroke-width="8"/>
-  <circle cx="349" cy="324" r="21" fill="#FF7A59" stroke="#ffffff" stroke-width="8"/>
 </svg>
