@@ -13,7 +13,7 @@ import { buildValidation, conclude } from './validation.js';
 import { parseCSV, recordsFromCSV, mergePlan, recordsFromBackupJSON, recordKey, BACKUP_FORMAT } from './backup.js';
 import { toCSV } from './export.js';
 import { buildPatients, nextPatientId } from './patients.js';
-import { COLOUR_PRESETS } from './markers.js';
+import { COLOUR_PRESETS, detectRobust, maskLooksValid } from './markers.js';
 import { detectMarkers, detectMarkersAdaptive, rgbToHsv, labelComponents, traceContour, chainFeatures, sampleColor } from './markers.js';
 
 const approx = (a, b, tol) => Math.abs(a - b) <= tol;
@@ -353,6 +353,23 @@ export function runTests() {
     const r = detectMarkers({ image: s.image, roi: s.roi, personMask: s.mask, side: 'L', pose: s.pose, stickerPct: 5 });
     return check(r.markers.PSIS.source === 'estimated' && r.markers.ASIS.source === 'auto' && r.markers.GT.source === 'auto' && r.stats.rejected.colour >= 1,
       `PSIS ${r.markers.PSIS.source}; rejected ${JSON.stringify(r.stats.rejected)}`);
+  });
+  t('Poor body outline that hides a sticker → search again without it (all 3 found)', () => {
+    const s = synthScene('L');
+    // outline shifted to the right: the ASIS sticker (front) falls outside it
+    const bad = { ...s.mask, data: s.mask.data.map((v, i) => ((i % s.mask.width) * 2 < 360 ? 0 : v)) };
+    const withBad = detectMarkersAdaptive({ image: s.image, roi: s.roi, personMask: bad, side: 'L', pose: s.pose, stickerPct: 5 });
+    const robust = detectRobust({ image: s.image, roi: s.roi, personMask: bad, side: 'L', pose: s.pose, stickerPct: 5 });
+    const e = Math.hypot(robust.markers.ASIS.x - s.truth.ASIS.x, robust.markers.ASIS.y - s.truth.ASIS.y);
+    return check(withBad.accepted < 3 && robust.accepted === 3 && robust.maskFallback === true && e < 0.3,
+      `with poor outline ${withBad.accepted}/3, robust ${robust.accepted}/3 (ASIS error ${e.toFixed(2)} px)`);
+  });
+  t('Outline check: body points inside → valid; shifted outline → invalid', () => {
+    const s = synthScene('L');
+    const lm = []; lm[11] = { x: 400, y: 200, visibility: 1 }; lm[12] = { x: 420, y: 200, visibility: 1 }; lm[23] = { x: 430, y: 460, visibility: 1 }; lm[24] = { x: 450, y: 460, visibility: 1 };
+    const pm = { ...s.mask, coverage: 0.4 };
+    const shifted = { ...pm, data: pm.data.map((v, i) => ((i % pm.width) * 2 < 700 ? 0 : v)) };
+    return check(maskLooksValid(pm, lm) === true && maskLooksValid(shifted, lm) === false, 'ok');
   });
   t('Colour sampling suggests a range containing the sticker hue', () => {
     const s = scene('L');

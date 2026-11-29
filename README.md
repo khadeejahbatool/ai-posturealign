@@ -11,7 +11,8 @@ as data are entered.
 * **100 % on-device.** Photos and data never leave the phone. There is no analytics, no external API and no CDN.
   A Content-Security-Policy blocks every non-same-origin connection.
 * **Works offline** after the first load, and **installs to the Android home screen** like a native app.
-* **Mobile-first**, touch-optimised, built and tested for Chrome on Android.
+* **Mobile-first**, touch-optimised, tested on Chrome (Android) and Safari (iPhone).
+* **v2.2.0:** minimal layout (session pages fit one screen), green-only fixed detection, Settings = Backup / Import / Export.
 
 ---
 
@@ -132,35 +133,22 @@ dashed ring. The clinician must drag it onto the sticker or tap **Confirm estima
 
 ---
 
-## 5. Tuning the green colour range
+## 5. Green sticker detection
 
-Settings → **Green marker colour range (HSV)**:
+The app uses **green stickers only**, with one fixed, validated colour range: hue **70°–180°** (= OpenCV "H 35–90"),
+saturation ≥ 0.35 and value ≥ 0.35. There are no colour sliders or presets, so every photo is measured with the same
+setting (v2.2.0 resets any older saved colour settings to this standard on first start).
 
-* **Hue** is in true degrees (0–360°). The OpenCV-scale value (0–180) is shown in brackets.
-  The default **70°–180°** equals the protocol's **"H 35–90" on the OpenCV scale**. Typical fluorescent green
-  stickers measure about 100–140°.
-* **Saturation min** (default 0.35) and **Value min** (default 0.35) reject dull, grey or dark pixels.
-* **Expected sticker diameter**: a percentage of the hip–knee length (default 5 %, about 2 cm stickers). It is used
-  for size filtering and scoring.
-
-The fastest way to tune is on the Review screen: tap **🎯 Sample sticker colour**, then tap the centre of a sticker.
-The app measures that sticker's HSV and proposes a range (mean ± 2.5 SD). **Apply & re-run** saves it and re-detects.
-
-**Clothing in the marker colour** (e.g. a green or olive printed kurta) makes colour detection unreliable: the app
-recognises it (> 4 % of the pelvic area in the marker colour), warns, does not run the low-light pass, and never
-presents an anatomically implausible set of points (or an APT beyond ±40°) as auto-detected. Use stickers of a
-contrasting colour — Settings → *Sticker colour preset*: Green / Blue / Pink — or place the markers by hand.
-
-**Use the original camera photo.** Photos sent via WhatsApp or taken as screenshots are reduced to ~500–1600 px;
-a 2 cm sticker then covers only a few pixels and JPEG compression blurs its colour into the clothing. The app warns
-when the long side of a photo is below 2000 px and then runs an extra small-photo pass (blobs from 3 px,
-true-green hues only, anatomically plausible positions only, always flagged for verification).
-
-Troubleshooting:
-* **Markers missed in shade:** lower *Value min*.
-* **Green clothing or background picked up:** raise *Saturation min* or narrow the hue range. The AI person mask
-  already ignores green objects outside the body.
-* **Stickers right on the body outline missed:** increase *Mask dilation*.
+* **Body outline.** The AI body outline is used only when it agrees with the body points (shoulders and hips) the
+  pose model found. If the outline is unreliable, or using it would lose stickers, detection automatically runs
+  without it. Photos are never altered (no background removal).
+* **One difficult photo:** on the Markers screen open **Tools → Sample sticker colour** and tap a sticker. The
+  measured colour is used **for that photo only**; the next photo starts from the standard setting again.
+* **Clothing in the marker colour** (e.g. a green or olive kurta): the app recognises it (> 4 % of the pelvic area
+  in the marker colour), warns, and never presents an anatomically implausible set of points (or an APT beyond
+  ±40°) as auto-detected. Drag the markers into place by hand in that case.
+* **Use the original camera photo.** Photos sent via WhatsApp or taken as screenshots are reduced to ~500–1600 px.
+  The app warns when the long side is below 2000 px and runs an extra small-photo pass (always flagged for checking).
 
 ---
 

@@ -77,9 +77,9 @@
     <!-- ================= HOME ================= -->
     <section class="screen" id="screen-home" data-title="Align AI">
       <div class="hero-card">
-        <img src="icons/hero.svg" alt="Physiotherapist checking a patient's posture" class="hero-img">
+        <img src="icons/hero.svg" alt="Physiotherapist assessing a patient's posture" class="hero-img">
         <div class="hero-text">
-          <div class="hero-hello" id="homeHello">Welcome back</div>
+          <div class="hero-hello" id="homeHello">Welcome</div>
           <div class="hero-head">Let's start your session</div>
         </div>
         <button class="btn primary big block" id="startBtn">Start session <svg class="ic"><use href="#i-chev"/></svg></button>
@@ -90,39 +90,23 @@
           <span class="tile-num" id="homePatients">0</span>
           <span class="tile-label">Patients</span>
         </button>
-        <button class="tile sky" data-goto="records">
-          <span class="tile-ic"><svg><use href="#i-image"/></svg></span>
-          <span class="tile-num" id="homeAnalyses">0</span>
-          <span class="tile-label">Analyses</span>
-        </button>
-        <button class="tile wide trend-tile" data-goto="trends">
+        <button class="tile sky" data-goto="trends">
           <span class="tile-ic"><svg><use href="#i-trend"/></svg></span>
-          <span class="tile-label">Average pelvic tilt<small id="homeAvgSub">Pre sessions</small></span>
-          <span class="tile-big" id="homeAvg">—</span>
-        </button>
-        <button class="tile wide" data-goto="validation" id="homeValidity">
-          <span class="tile-ic"><svg><use href="#i-check"/></svg></span>
-          <span class="tile-label">Validity</span>
-          <span class="tile-status" id="homeValidityStatus">Collecting data</span>
+          <span class="tile-num" id="homeAvg">—</span>
+          <span class="tile-label">Average tilt</span>
         </button>
       </div>
-      <div class="section-row"><span>Recent patients</span><button class="link-btn2" data-goto="records">See all</button></div>
-      <div id="homeRecent"></div>
-      <button class="link-row" data-goto="protocol">
-        <span class="lr-ic coral"><svg><use href="#i-camera"/></svg></span>
-        <span class="lr-text"><b>How to take the photo</b><small>Side view · 3 m · stickers on ASIS, PSIS, GT</small></span>
-        <svg class="lr-chev"><use href="#i-chev"/></svg>
-      </button>
+      <div hidden><span id="homeAnalyses"></span><span id="homeAvgSub"></span><span id="homeValidityStatus"></span><div id="homeRecent"></div></div>
     </section>
 
     <!-- ================= 1. PATIENT ================= -->
     <section class="screen" id="screen-patient" data-title="New session" hidden>
       <form id="patientForm" class="card form" novalidate autocomplete="off">
-        <label>Patient name
+        <label>Name
           <input id="pName" name="pname" required maxlength="80" placeholder="e.g. Ayesha Khan" list="patientNames" autocomplete="off">
         </label>
         <datalist id="patientNames"></datalist>
-        <label>Patient ID
+        <label>ID
           <input id="pId" name="pid" required inputmode="text" maxlength="40" placeholder="e.g. P012" list="patientIds" autocomplete="off">
         </label>
         <datalist id="patientIds"></datalist>
@@ -137,8 +121,8 @@
         <div class="field">
           <span class="field-label">Side</span>
           <div class="seg" role="radiogroup" aria-label="Side">
-            <label><input type="radio" name="side" value="L"><span>Left lateral</span></label>
-            <label><input type="radio" name="side" value="R"><span>Right lateral</span></label>
+            <label><input type="radio" name="side" value="L"><span>Left</span></label>
+            <label><input type="radio" name="side" value="R"><span>Right</span></label>
           </div>
           <p id="sideHint" hidden></p>
         </div>
@@ -151,7 +135,7 @@
         </div>
         <input id="pExaminer" type="hidden">
         <label>Notes
-          <textarea id="pNotes" rows="2" maxlength="500"></textarea>
+          <input id="pNotes" maxlength="500">
         </label>
         <p class="error" id="patientError" hidden></p>
         <button class="btn primary big block" type="submit">Continue <svg class="ic"><use href="#i-chev"/></svg></button>
@@ -207,13 +191,14 @@
       </div>
       <div class="panel">
         <div class="chips" id="markerChips"></div>
-        <ul class="warnings" id="reviewWarnings"></ul>
+        <button class="notes-pill" id="notesPill" hidden></button>
+        <ul class="warnings" id="reviewWarnings" hidden></ul>
         <button class="btn small block" id="confirmEstBtn" hidden>✓ Confirm marker positions</button>
-        <div class="row">
-          <button class="btn soft grow" id="toolsBtn"><svg class="ic"><use href="#i-sliders"/></svg> Tools</button>
-          <button class="btn soft" id="aiInfoBtn" aria-label="Analysis details"><svg class="ic"><use href="#i-info"/></svg></button>
+        <div class="row act-row">
+          <button class="btn soft sq" id="toolsBtn" aria-label="Tools"><svg class="ic"><use href="#i-sliders"/></svg></button>
+          <button class="btn soft sq" id="aiInfoBtn" aria-label="Analysis details"><svg class="ic"><use href="#i-info"/></svg></button>
+          <button class="btn primary grow" data-goto="calibrate">Continue <svg class="ic"><use href="#i-chev"/></svg></button>
         </div>
-        <button class="btn primary big block" data-goto="calibrate">Continue <svg class="ic"><use href="#i-chev"/></svg></button>
         <!-- hidden holders used by the tools sheet / details dialog -->
         <div hidden>
           <button id="rerunBtn"></button><button id="sampleBtn"></button>
@@ -243,10 +228,10 @@
           <label><input type="radio" name="calMode" value="manual"><span>Manual</span></label>
         </div>
         <p id="calHint" hidden></p>
-        <label class="inline">Correction (°)
-          <input id="calInput" type="number" step="0.01" inputmode="decimal">
-        </label>
-        <button class="btn primary big block" data-goto="results">See result <svg class="ic"><use href="#i-chev"/></svg></button>
+        <div class="row act-row">
+          <label class="cal-corr">Correction °<input id="calInput" type="number" step="0.01" inputmode="decimal"></label>
+          <button class="btn primary grow" data-goto="results">See result <svg class="ic"><use href="#i-chev"/></svg></button>
+        </div>
       </div>
     </section>
 
@@ -258,46 +243,38 @@
             <div class="rc-name" id="rName"></div>
             <div class="rc-sub" id="rSub"></div>
           </div>
-          <button class="icon-btn soft" id="resultInfoBtn" aria-label="Result details"><svg><use href="#i-info"/></svg></button>
+          <button class="icon-btn soft" id="resultInfoBtn" aria-label="Details"><svg><use href="#i-info"/></svg></button>
         </div>
         <div class="gauge-wrap">
           <svg class="gauge" id="rGauge" viewBox="0 0 240 152" aria-hidden="true"></svg>
           <div class="gauge-value"><span id="rApt">—</span></div>
-          <div class="gauge-label">Pelvic tilt</div>
         </div>
         <div class="rc-interp" id="rInterp"></div>
         <p class="implausible" id="rImplausible" hidden></p>
       </div>
 
-      <div class="mini-stats">
-        <div class="mini mint"><small>Raw angle</small><b id="rRaw">—</b></div>
-        <div class="mini sky"><small>Correction</small><b id="rCal">—</b></div>
-        <div class="mini coral"><small>Markers</small><b id="rStatusShort">—</b></div>
-      </div>
-
       <div class="card apecs-card">
         <div class="apecs-row">
-          <label for="rApecs"><b>APECS value</b><small>Same photo in APECS</small></label>
+          <label for="rApecs"><b>APECS</b></label>
+          <div class="small" id="rAgree"></div>
           <input id="rApecs" type="number" step="0.01" inputmode="decimal" placeholder="°">
         </div>
-        <div class="small" id="rAgree"></div>
-      </div>
-
-      <div class="card preview-card">
-        <img id="rPreview" alt="Marked photo">
       </div>
 
       <div class="share-row">
         <button class="btn soft big" id="saveMenuBtn"><svg class="ic"><use href="#i-download"/></svg> Save</button>
         <button class="btn primary big" id="shareMenuBtn"><svg class="ic"><use href="#i-share"/></svg> Share</button>
       </div>
-      <div class="link-list">
-        <button class="link-row" id="retestBtn"><span class="lr-ic sky"><svg><use href="#i-repeat"/></svg></span><span class="lr-text"><b>Take Trial 2</b><small>Repeat photo for this patient</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
-        <button class="link-row" id="newPatientBtn"><span class="lr-ic mint"><svg><use href="#i-plus"/></svg></span><span class="lr-text"><b>New session</b><small>Next patient</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
-        <button class="link-row danger" id="discardResultBtn"><span class="lr-ic coral"><svg><use href="#i-trash"/></svg></span><span class="lr-text"><b>Discard</b><small>Wrong photo</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
+      <div class="round-actions">
+        <button id="viewPhotoBtn"><span class="ra sky"><svg><use href="#i-image"/></svg></span>Photo</button>
+        <button id="retestBtn"><span class="ra purple"><svg><use href="#i-repeat"/></svg></span>Trial 2</button>
+        <button id="newPatientBtn"><span class="ra mint"><svg><use href="#i-plus"/></svg></span>New</button>
+        <button id="discardResultBtn"><span class="ra coral"><svg><use href="#i-trash"/></svg></span>Discard</button>
       </div>
       <!-- hidden holders -->
       <div hidden>
+        <img id="rPreview" alt="">
+        <b id="rRaw"></b><b id="rCal"></b><b id="rStatusShort"></b>
         <button id="saveBtn"></button>
         <button id="dlJpg"></button><button id="dlPng"></button><button id="dlCsv"></button><button id="dlAllCsv"></button><button id="dlPdf"></button><button id="shareBtn"></button>
         <input type="checkbox" id="pdfValidation">
@@ -307,23 +284,17 @@
 
     <!-- ================= PATIENTS ================= -->
     <section class="screen" id="screen-records" data-title="Patients" hidden>
-      <button class="btn primary big block" id="newSessionBtn"><svg class="ic"><use href="#i-plus"/></svg> New session</button>
       <div class="search-row">
-        <input id="recSearch" type="search" placeholder="Search patients">
-        <select id="recFilter" aria-label="Filter">
-          <option value="">All</option><option value="Pre">Pre</option><option value="Post">Post</option>
-          <option value="noapecs">APECS missing</option><option value="noretest">Trial 2 missing</option>
-        </select>
+        <input id="recSearch" type="search" placeholder="Search">
+        <button class="btn primary" id="newSessionBtn" aria-label="New session"><svg class="ic"><use href="#i-plus"/></svg> New</button>
       </div>
-      <div id="valMini"></div>
-      <div class="seg tabs small-seg" role="tablist">
-        <label><input type="radio" name="recTab" value="patients" checked><span>Patients</span></label>
-        <label><input type="radio" name="recTab" value="analyses"><span>All photos</span></label>
-      </div>
-      <p class="small muted" id="recSummary"></p>
       <ul class="pat-list" id="patList"></ul>
-      <ul class="rec-list" id="recList" hidden></ul>
       <p class="muted center empty" id="recEmpty" hidden>No patients yet.</p>
+      <div hidden>
+        <select id="recFilter"><option value="" selected></option></select>
+        <input type="radio" name="recTab" value="patients" checked>
+        <div id="valMini"></div><p id="recSummary"></p><ul id="recList"></ul>
+      </div>
     </section>
 
     <!-- ================= TRENDS ================= -->
@@ -363,66 +334,25 @@
           </label>
         </div>
       </details>
-      <div class="share-row">
-        <button class="btn soft" id="valCsv"><svg class="ic"><use href="#i-table"/></svg> Summary CSV</button>
-        <button class="btn soft" id="valPdf"><svg class="ic"><use href="#i-file"/></svg> Summary PDF</button>
-      </div>
+      <button class="btn soft big block" id="valExport"><svg class="ic"><use href="#i-download"/></svg> Export</button>
+      <div hidden><button id="valCsv"></button><button id="valPdf"></button></div>
     </section>
 
     <!-- ================= SETTINGS ================= -->
     <section class="screen" id="screen-settings" data-title="Settings" hidden>
       <div class="about-card" id="aboutBox"></div>
-
-      <div class="group-title">Data</div>
       <div class="card list-card">
-        <button class="link-row" id="backupBtn"><span class="lr-ic mint"><svg><use href="#i-download"/></svg></span><span class="lr-text"><b>Backup all data</b><small>One file to move data to another device</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
-        <button class="link-row" id="restoreBtn"><span class="lr-ic sky"><svg><use href="#i-share"/></svg></span><span class="lr-text"><b>Restore / import</b><small>Backup file or CSV</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
-        <button class="link-row" id="recExportAll"><span class="lr-ic purple"><svg><use href="#i-table"/></svg></span><span class="lr-text"><b>Export all data (CSV)</b><small>For SPSS / Excel</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
-        <label class="toggle-row"><span>Include photos in backup</span><input type="checkbox" id="backupImages" checked class="switch"></label>
-        <label class="toggle-row"><span>Patient names in CSV</span><input type="checkbox" id="csvNames" class="switch"></label>
-        <input type="file" id="restoreInput" accept=".json,.csv,application/json,text/csv,text/comma-separated-values" hidden>
+        <button class="link-row" id="backupBtn"><span class="lr-ic mint"><svg><use href="#i-download"/></svg></span><span class="lr-text"><b>Backup</b></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
+        <button class="link-row" id="restoreBtn"><span class="lr-ic sky"><svg><use href="#i-share"/></svg></span><span class="lr-text"><b>Import</b></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
+        <button class="link-row" id="recExportAll"><span class="lr-ic purple"><svg><use href="#i-table"/></svg></span><span class="lr-text"><b>Export</b></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
+        <label class="toggle-row"><span>Patient names in export</span><input type="checkbox" id="csvNames" class="switch"></label>
       </div>
-
-      <div class="group-title">Stickers</div>
-      <div class="card form">
-        <div class="row wrap">
-          <button class="btn small preset" type="button" data-preset="green">🟢 Green</button>
-          <button class="btn small preset" type="button" data-preset="blue">🔵 Blue</button>
-          <button class="btn small preset" type="button" data-preset="pink">🩷 Pink</button>
-        </div>
-        <div class="swatch" id="hsvSwatch"></div>
-        <details class="more-inline">
-          <summary>Fine-tune colour</summary>
-          <label>Hue min <output id="oHMin"></output><input type="range" id="sHMin" min="0" max="360" step="1"></label>
-          <label>Hue max <output id="oHMax"></output><input type="range" id="sHMax" min="0" max="360" step="1"></label>
-          <label>Saturation min <output id="oSMin"></output><input type="range" id="sSMin" min="0" max="1" step="0.01"></label>
-          <label>Brightness min <output id="oVMin"></output><input type="range" id="sVMin" min="0" max="1" step="0.01"></label>
-          <label>Sticker size (% of thigh) <output id="oSticker"></output><input type="range" id="sSticker" min="2" max="12" step="0.5"></label>
-          <button class="btn small" id="resetHsv" type="button">Reset</button>
-        </details>
+      <input type="file" id="restoreInput" accept=".json,.csv,application/json,text/csv,text/comma-separated-values" hidden>
+      <div hidden>
+        <input type="checkbox" id="backupImages" checked>
+        <button id="recClearAll"></button><p id="storageInfo"></p>
+        <div id="hsvSwatch"></div><ul id="testOut"></ul><button id="runTestsBtn"></button>
       </div>
-
-      <div class="group-title">Advanced</div>
-      <details class="card more">
-        <summary>Analysis &amp; image options</summary>
-        <div class="form">
-          <div class="field-label">Body model</div>
-          <div class="seg" role="radiogroup" aria-label="Model">
-            <label><input type="radio" name="model" value="full"><span>Standard</span></label>
-            <label><input type="radio" name="model" value="heavy"><span>Precise</span></label>
-          </div>
-          <label>Body outline threshold <output id="oMaskT"></output><input type="range" id="sMaskT" min="0.2" max="0.9" step="0.05"></label>
-          <label>Body outline margin (px) <output id="oMaskD"></output><input type="range" id="sMaskD" min="0" max="60" step="1"></label>
-          <label class="toggle-row"><span>White background behind patient</span><input type="checkbox" id="sWhiteBg" class="switch"></label>
-          <label class="toggle-row"><span>Grid on saved image</span><input type="checkbox" id="sGrid" class="switch"></label>
-          <label class="toggle-row"><span>Pelvic area box on saved image</span><input type="checkbox" id="sExpROI" class="switch"></label>
-          <label class="toggle-row"><span>Thigh line on saved image</span><input type="checkbox" id="sFemur" class="switch"></label>
-          <button class="btn small" id="runTestsBtn" type="button">Run self-test</button>
-          <ul class="tests" id="testOut"></ul>
-        </div>
-      </details>
-      <button class="link-row danger" id="recClearAll"><span class="lr-ic coral"><svg><use href="#i-trash"/></svg></span><span class="lr-text"><b>Clear all data</b><small>Deletes every patient on this device</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
-      <p class="muted small center" id="storageInfo"></p>
     </section>
 
     <!-- ================= PROTOCOL ================= -->

@@ -73,7 +73,7 @@ export const DEFAULT_SETTINGS = {
   maskThreshold: 0.5,
   maskDilatePx: 12,
   model: 'full',
-  showROI: false, showSkeleton: false, showMask: false, uiVersion: 2, whiteBg: true, showGrid: false, showFemur: true,
+  showROI: false, showSkeleton: false, showMask: false, uiVersion: 3, whiteBg: false, showGrid: false, showFemur: true,
   exportROI: false, exportGrid: false,
   lastSession: 'Pre', lastSide: 'L', lastExaminer: '',
   valLoaLimit: 3, valTarget: 30, valIccMin: 0.75, csvNames: false,
@@ -84,6 +84,12 @@ export function loadSettings() {
     const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
     const merged = { ...DEFAULT_SETTINGS, ...s };
     if ((s.uiVersion || 1) < 2) Object.assign(merged, { showROI: false, showSkeleton: false, showMask: false, uiVersion: 2 });
+    // v3: restore the validated sticker-detection defaults (colour presets / sliders / tuning were removed)
+    if ((merged.uiVersion || 1) < 3) {
+      const d = DEFAULT_SETTINGS;
+      Object.assign(merged, { hMin: d.hMin, hMax: d.hMax, sMin: d.sMin, vMin: d.vMin, stickerPct: d.stickerPct,
+        maskThreshold: d.maskThreshold, maskDilatePx: d.maskDilatePx, model: 'full', whiteBg: false, uiVersion: 3 });
+    }
     return merged;
   } catch { return { ...DEFAULT_SETTINGS }; }
 }

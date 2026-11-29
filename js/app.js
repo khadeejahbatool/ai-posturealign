@@ -6,7 +6,7 @@
  */
 
 import { computeAll, fmt2, round2, dist, referenceLineOffset, RAD } from './geometry.js';
-import { detectMarkersAdaptive, sampleColor, ROLES, COLOUR_PRESETS } from './markers.js';
+import { detectRobust, maskLooksValid, sampleColor, ROLES, DEFAULT_HSV } from './markers.js';
 import { initPose, runPose, buildPersonMask, maskToCanvas, computeROI, estimateFacing, poseInfo, TASKS_VISION_VERSION } from './pose.js';
 import { startCamera, stopCamera, startLevel, stopLevel, captureFrame, loadImageFile } from './camera.js';
 import { Viewer } from './viewer.js';
@@ -115,6 +115,7 @@ function go(name) {
   $('#pageTitle').textContent = $('#screen-' + name).dataset.title || 'Align AI';
   $('#topBack').hidden = !['profile', 'protocol'].includes(name);
   $('#topLogo').hidden = name !== 'home';
+  $('.top-actions [data-goto="protocol"]').hidden = name !== 'home';
   const inSession = SESSION_STEPS.includes(name);
   document.body.classList.toggle('in-session', inSession);
   $('#stepbar').hidden = !inSession;
@@ -407,48 +408,11 @@ function showKnown() {
   el.hidden = false;
 }
 
-/**
- * Display copy of the photo with everything around the patient replaced by white,
- * using the body outline (segmentation mask). Measurements always use the original
- * photo. Detected stickers are always kept visible (the area around them is copied
- * from the original even if it lies outside the outline).
- */
-function whiteBackground(img, mask, keep = [], keepR = 20) {
-  const W = img.width, H = img.height;
-  const mc = document.createElement('canvas');
-  mc.width = mask.width; mc.height = mask.height;
-  const mctx = mc.getContext('2d');
-  const id = mctx.createImageData(mask.width, mask.height);
-  const d = mask.data;
-  for (let i = 0; i < d.length; i++) {
-    const a = Math.max(0, Math.min(1, (d[i] - 0.25) / 0.4));
-    id.data[i * 4 + 3] = Math.round(a * 255);
-  }
-  mctx.putImageData(id, 0, 0);
-  const out = document.createElement('canvas');
-  out.width = W; out.height = H;
-  const o = out.getContext('2d');
-  o.drawImage(img, 0, 0);
-  o.globalCompositeOperation = 'destination-in';
-  o.imageSmoothingEnabled = true; o.imageSmoothingQuality = 'high';
-  try { o.filter = `blur(${Math.max(1, (W / mask.width) * 1.2).toFixed(1)}px)`; } catch { /* no canvas filters */ }
-  o.drawImage(mc, 0, 0, W, H);
-  o.filter = 'none';
-  o.globalCompositeOperation = 'destination-over';
-  o.fillStyle = '#ffffff';
-  o.fillRect(0, 0, W, H);
-  o.globalCompositeOperation = 'source-over';
-  for (const k of keep) {
-    o.save(); o.beginPath(); o.arc(k.x, k.y, keepR, 0, Math.PI * 2); o.clip(); o.drawImage(img, 0, 0); o.restore();
-  }
-  return out;
-}
-
 /** Image shown in the viewers and saved images. */
-function displayImage() { return settings.whiteBg !== false && state.viewImage ? state.viewImage : state.image; }
+function displayImage() { return state.image; }
 
 function resetAnalysis() {
-  Object.assign(state, { image: null, viewImage: null, imageInfo: null, pose: null, detection: null, ai: null, markers: null, origin: null, confirmed: null, history: [], future: [], savedId: null, warnings: [], annotCache: null });
+  Object.assign(state, { hsvOverride: null, image: null, viewImage: null, imageInfo: null, pose: null, detection: null, ai: null, markers: null, origin: null, confirmed: null, history: [], future: [], savedId: null, warnings: [], annotCache: null });
   state.cal = { mode: 'none', deg: 0, manual: 0, sensor: null, lines: {} };
   $('#rApecs').value = '';
   updateNav();
@@ -624,12 +588,13 @@ async function analyze({ reusePose = false } = {}) {
   const rw = Math.max(1, Math.min(W - rx, Math.ceil(roi.x + roi.w) - rx));
   const rh = Math.max(1, Math.min(H - ry, Math.ceil(roi.y + roi.h) - ry));
   const crop = state.image.getContext('2d', { willReadFrequently: true }).getImageData(rx, ry, rw, rh);
-  const useMask = pose.personMask && pose.personMask.coverage >= 0.01 ? pose.personMask : null;
-  const det = detectMarkersAdaptive({
+  // the body outline is used only when it agrees with the body points found by the model
+  const useMask = pose.personMask && maskLooksValid(pose.personMask, pose.landmarks) ? pose.personMask : null;
+  const det = detectRobust({
     lowRes: Math.max(W, H) < LOW_RES_PX,
     image: crop, origin: { x: rx, y: ry }, roi: { x: rx, y: ry, w: rw, h: rh },
     personMask: useMask,
-    hsv: { hMin: settings.hMin, hMax: settings.hMax, sMin: settings.sMin, vMin: settings.vMin },
+    hsv: state.hsvOverride || { ...DEFAULT_HSV },
     side,
     pose: pose.roiInfo ? { hip: pose.roiInfo.hip, L: pose.roiInfo.L } : null,
     stickerPct: settings.stickerPct,
@@ -655,15 +620,6 @@ async function analyze({ reusePose = false } = {}) {
   for (const w of det.warnings) warnings.push({ msg: w });
   state.warnings = warnings;
   state.analysisMs = performance.now() - t0;
-  // white-background display copy (keeps detected stickers visible)
-  state.viewImage = null;
-  if (pose.found && pose.mask && pose.personMask && pose.personMask.coverage >= 0.01) {
-    try {
-      const keep = ROLES.filter(rr => det.markers[rr].source === 'auto').map(rr => det.markers[rr]);
-      const keepR = pose.roiInfo ? Math.max(10, 0.06 * pose.roiInfo.L) : 20;
-      state.viewImage = whiteBackground(state.image, pose.mask, keep, keepR);
-    } catch (e) { console.warn('white background failed', e); }
-  }
   state.focusPending = true;
   progress('label', 'done');
   await frame();
@@ -839,12 +795,11 @@ async function doSample(ip) {
     <table class="kv"><tr><td>Mean H / S / V</td><td>${s.mean.h.toFixed(1)}° / ${s.mean.s.toFixed(2)} / ${s.mean.v.toFixed(2)} (n=${s.n})</td></tr>
     <tr><td>Suggested hue</td><td>${sg.hMin}° – ${sg.hMax}°</td></tr>
     <tr><td>Suggested S min / V min</td><td>${sg.sMin} / ${sg.vMin}</td></tr>
-    <tr><td>Current</td><td>${settings.hMin}°–${settings.hMax}°, S≥${settings.sMin}, V≥${settings.vMin}</td></tr></table>
-    <p class="small muted">Applying saves these values in Settings and re-runs marker detection.</p>`,
+    </table>
+    <p class="small muted">Used for this photo only. Other photos keep the standard green setting.</p>`,
   [{ label: 'Cancel', value: false }, { label: 'Apply & re-run', value: true, cls: 'primary' }]);
   if (!ok) return;
-  Object.assign(settings, sg);
-  store.saveSettings(settings);
+  state.hsvOverride = { ...sg };
   analyze({ reusePose: true });
 }
 
@@ -912,14 +867,20 @@ function updateReviewInfo(dragging) {
     const low = conf !== null && conf < 0.6;
     return `<div class="chip ${low ? 'low' : ''}" style="border-color:${COLORS[r]}">
       <div class="c-name" style="color:${COLORS[r]}">${r}</div>
-      <div class="c-conf">${conf !== null ? `${Math.round(conf * 100)}%` : '—'}</div>
-      <div class="c-status">${esc({ 'Auto-Detected': 'Auto', 'Manually Adjusted': 'Adjusted', 'Manual (estimated)': 'Please check', Manual: 'Manual' }[st] || st)}</div></div>`;
+      <div class="c-conf">${conf !== null ? `${Math.round(conf * 100)}%` : esc({ 'Manually Adjusted': 'Adjusted', 'Manual (estimated)': 'Check', Manual: 'Manual' }[st] || st)}</div></div>`;
   }).join('');
   const ws = [...state.warnings];
   if (res && implausibleText(res.apt)) ws.unshift({ err: true, msg: implausibleText(res.apt) });
   const est = ROLES.filter(r => markerStatus(r) === 'Manual (estimated)');
   $('#confirmEstBtn').hidden = !est.length;
   $('#reviewWarnings').innerHTML = ws.map(w => `<li class="${w.err ? 'err' : ''}">${esc(w.msg)}</li>`).join('');
+  const pill = $('#notesPill');
+  pill.hidden = !ws.length;
+  if (ws.length) {
+    pill.className = 'notes-pill' + (ws.some(w => w.err) ? ' err' : '');
+    pill.textContent = `⚠ ${ws.length === 1 ? '1 note' : ws.length + ' notes'} — please check · tap to read`;
+    pill.onclick = () => dialog(`<h2>Notes</h2><ul class="warnings">${$('#reviewWarnings').innerHTML}</ul>`);
+  }
   renderAIPanel();
   reviewViewer.requestRender();
 }
@@ -1398,6 +1359,7 @@ function initResults() {
   $('#saveMenuBtn').onclick = () => openExportSheet('save');
   $('#shareMenuBtn').onclick = () => openExportSheet('share');
   $('#resultInfoBtn').onclick = showResultDetails;
+  $('#viewPhotoBtn').onclick = () => { if (previewURL) dialog(`<img src="${previewURL}" alt="Marked photo">`); };
   $('#saveBtn').onclick = saveCurrent;
   $('#dlJpg').onclick = async () => ex.downloadBlob(await annotatedBlob('jpg'), ex.fileName(buildRecord(), 'jpg'));
   $('#dlPng').onclick = async () => { toast('Encoding PNG…'); ex.downloadBlob(await annotatedBlob('png'), ex.fileName(buildRecord(), 'png')); };
@@ -1494,11 +1456,10 @@ async function renderRecords() {
       const li = document.createElement('li');
       const pre = p.sessions.Pre, post = p.sessions.Post;
       const tag = (ok, text) => `<span class="tag ${ok ? 'ok' : 'miss'}">${text}</span>`;
+      void tag;
       li.innerHTML = `<div class="pat-no">${p.serial}</div>
-        <div class="pat-main"><div class="pat-name">${esc(p.name || '(no name)')}</div>
-          <div class="pat-sub">${esc(p.id)} · ${esc(p.side || '')} · ${p.records.length} ${p.records.length === 1 ? 'analysis' : 'analyses'}</div>
-          <div class="tags">${tag(!!pre, 'Pre')}${tag(!!post, 'Post')}${tag(p.flags.apecs, 'APECS')}${tag(p.flags.retest, 'Retest')}</div></div>
-        <div class="rec-apt">${pre && Number.isFinite(pre.app) ? fmt2(pre.app) + '°' : ''}${post && Number.isFinite(post.app) ? `<div class="pat-sub">Post ${fmt2(post.app)}°</div>` : ''}</div>`;
+        <div class="pat-main"><div class="pat-name">${esc(p.name || p.id)}</div></div>
+        <div class="rec-apt">${post && Number.isFinite(post.app) ? fmt2(post.app) + '°' : pre && Number.isFinite(pre.app) ? fmt2(pre.app) + '°' : ''}</div>`;
       li.onclick = () => openProfile(p.key);
       $('#patList').appendChild(li);
     }
@@ -1575,7 +1536,8 @@ async function renderProfile() {
       </div>
       ${x.t1 ? `<label class="inline small">APECS value (°) <input type="number" step="0.01" inputmode="decimal" class="pf-apecs" data-id="${x.t1.id}" value="${Number.isFinite(x.apecs) ? x.t1.APECS_APT_Deg : ''}"></label>` : ''}
       <p class="small">${okTxt(x.apecsWithin, `agreement within ±${fmt2(lim)}°`, `difference larger than ±${fmt2(lim)}°`)}</p>
-      <table class="kv">
+      <button class="link-btn2 pf-more" type="button">Details</button>
+      <table class="kv pf-details" hidden>
         <tr><td>Trial 2</td><td>${Number.isFinite(x.retest) ? `${fmt2(x.retest)}° (difference ${sign(x.diffRetest)}°) ${okTxt(x.retestWithin, 'within MDC95', 'larger than MDC95')}` : '<span class="muted">not done</span>'}</td></tr>
         <tr><td>Detection</td><td>${x.t1 ? esc(x.t1.Detection_Status) : '—'}</td></tr>
         <tr><td>Confidence ASIS / PSIS / GT</td><td>${x.t1 ? ['ASIS', 'PSIS', 'GT'].map(k => Number.isFinite(num(x.t1[k + '_Conf'])) ? Math.round(100 * num(x.t1[k + '_Conf'])) + '%' : '—').join(' / ') : '—'}</td></tr>
@@ -1591,11 +1553,7 @@ async function renderProfile() {
       <tr><td>AI app APT</td><td><b>${Number.isFinite(p.change) ? sign(p.change) + '°' : '—'}</b> ${p.realChange === null ? '' : p.realChange ? `<span class="ok-txt">real change (&gt; MDC95 ${fmt2(mdc)}°)</span>` : `<span class="muted">within measurement error (MDC95 ${fmt2(mdc)}°)</span>`}</td></tr>
       <tr><td>APECS</td><td>${Number.isFinite(p.changeApecs) ? sign(p.changeApecs) + '°' : '—'}</td></tr></table></div>`;
   }
-  const sa = study.pairs[0].stats, sr = study.reliability.stats;
-  html += `<div class="card small"><h2>Study validity</h2><table class="kv">
-      <tr><td>App vs APECS</td><td>${sa.n >= 3 ? `ICC ${fmt2(sa.icc)} (95% CI ${fmt2(sa.iccLo)}–${fmt2(sa.iccHi)}), ${esc(sa.iccLabel)}; LoA ${fmt2(sa.loaLow)}° to ${fmt2(sa.loaHigh)}°; n = ${sa.n}` : `n = ${sa.n} (need ≥ 3)`}</td></tr>
-      <tr><td>Test–retest</td><td>${sr.n >= 3 ? `ICC ${fmt2(sr.icc)}, SEM ${fmt2(sr.sem)}°, MDC95 ${fmt2(sr.mdc95)}°; n = ${sr.n}` : `n = ${sr.n} (need ≥ 3)`}</td></tr></table>
-      <button class="btn small soft" data-goto="validation">Open validity</button></div>
+  html += `
     <div class="actions grid2">
       <button class="btn soft" id="pfCsv">Patient CSV</button>
       <button class="btn soft danger" id="pfDelete">Delete patient</button>
@@ -1616,6 +1574,7 @@ async function renderProfile() {
     }
   }
   body.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => go(b.dataset.goto)));
+  body.querySelectorAll('.pf-more').forEach(b => b.addEventListener('click', () => { const t = b.nextElementSibling; t.hidden = !t.hidden; b.textContent = t.hidden ? 'Details' : 'Hide details'; }));
   body.querySelectorAll('.pf-apecs').forEach(inp => inp.addEventListener('change', async () => {
     await store.updateRecord(+inp.dataset.id, { APECS_APT_Deg: numOrBlank(inp.value) });
     toast('APECS value saved ✓'); renderProfile();
@@ -1852,15 +1811,15 @@ async function renderValidationStats() {
   const h2 = document.createElement('h2'); h2.textContent = 'Reliability'; h2.className = 'section-h'; box.appendChild(h2);
   box.appendChild(statCard(v.reliability, v.loaLimit));
   const d = v.detection;
-  const dc = document.createElement('div');
-  dc.className = 'card';
-  dc.innerHTML = `<h2>Sticker detection</h2><table class="kv">
-    <tr><td>Analyses saved</td><td>${d.n}</td></tr>
-    <tr><td>Auto-detected (no correction)</td><td><b>${d.auto}</b> (${fmt2(d.autoPct)}%)</td></tr>
-    <tr><td>Manually adjusted</td><td>${d.adjusted}</td></tr>
-    <tr><td>Manual placement needed</td><td>${d.manual}</td></tr>
-    <tr><td>Low-light colour pass used</td><td>${d.lowLight}</td></tr>
-    <tr><td>Mean confidence ASIS / PSIS / GT</td><td>${['ASIS', 'PSIS', 'GT'].map(k => Number.isFinite(d.conf[k]) ? Math.round(100 * d.conf[k]) + '%' : '—').join(' / ')}</td></tr></table>`;
+  const dc = document.createElement('button');
+  dc.className = 'link-row';
+  dc.innerHTML = `<span class="lr-ic sky"><svg><use href="#i-target"/></svg></span><span class="lr-text"><b>Sticker detection</b><small>${d.n ? `${fmt2(d.autoPct)}% found automatically` : 'No photos yet'}</small></span><svg class="lr-chev"><use href="#i-chev"/></svg>`;
+  dc.onclick = () => dialog(`<h2>Sticker detection</h2><table class="kv">
+    <tr><td>Photos analysed</td><td>${d.n}</td></tr>
+    <tr><td>Found automatically</td><td><b>${d.auto}</b> (${fmt2(d.autoPct)}%)</td></tr>
+    <tr><td>Adjusted by hand</td><td>${d.adjusted}</td></tr>
+    <tr><td>Placed by hand</td><td>${d.manual}</td></tr>
+    <tr><td>Mean confidence ASIS / PSIS / GT</td><td>${['ASIS', 'PSIS', 'GT'].map(k => Number.isFinite(d.conf[k]) ? Math.round(100 * d.conf[k]) + '%' : '—').join(' / ')}</td></tr></table>`);
   box.appendChild(dc);
 }
 
@@ -1916,6 +1875,10 @@ function initValidation() {
   opt('#valLoa', 'valLoaLimit', 0.5, 20);
   opt('#valTarget', 'valTarget', 3, 100000);
   $('#valIccMin').addEventListener('change', () => { settings.valIccMin = +$('#valIccMin').value; store.saveSettings(settings); renderValidationStats(); });
+  $('#valExport').onclick = () => openSheet('Export', [
+    { icon: 'table', tone: 'mint', label: 'Summary (CSV)', onClick: () => $('#valCsv').click() },
+    { icon: 'file', tone: 'coral', label: 'Summary (PDF)', onClick: () => $('#valPdf').click() },
+  ]);
   $('#valCsv').onclick = async () => ex.downloadBlob(ex.validationCSV(await validationSummary(true)), `ValidationSummary_${ex.stamp()}.csv`);
   $('#valPdf').onclick = async () => { toast('Building PDF…'); ex.downloadBlob(ex.buildValidationPDF(await validationSummary(true)), `ValidationSummary_${ex.stamp()}.pdf`); };
 }
@@ -1925,33 +1888,8 @@ function initValidation() {
 /* ======================================================================= */
 
 function enterSettings() {
-  const bind = (id, out, key, fmt) => {
-    const el = $(id), o = $(out);
-    el.value = settings[key];
-    const show = () => { o.textContent = fmt(+el.value); };
-    show();
-    el.oninput = () => { settings[key] = +el.value; show(); swatch(); store.saveSettings(settings); };
-  };
-  bind('#sHMin', '#oHMin', 'hMin', v => `${v}° [${Math.round(v / 2)}]`);
-  bind('#sHMax', '#oHMax', 'hMax', v => `${v}° [${Math.round(v / 2)}]`);
-  bind('#sSMin', '#oSMin', 'sMin', v => v.toFixed(2));
-  bind('#sVMin', '#oVMin', 'vMin', v => v.toFixed(2));
-  bind('#sSticker', '#oSticker', 'stickerPct', v => `${v}%`);
-  bind('#sMaskT', '#oMaskT', 'maskThreshold', v => v.toFixed(2));
-  bind('#sMaskD', '#oMaskD', 'maskDilatePx', v => `${v}px`);
-  $$('input[name="model"]').forEach(r => { r.checked = r.value === settings.model; r.onchange = () => { settings.model = r.value; store.saveSettings(settings); toast(`Model: ${r.value}. Applies to the next analysis.`); }; });
-  const tog = (id, key) => { const el = $(id); el.checked = !!settings[key]; el.onchange = () => { settings[key] = el.checked; state.annotCache = null; store.saveSettings(settings); }; };
-  tog('#sWhiteBg', 'whiteBg');
-  tog('#sGrid', 'exportGrid'); tog('#sExpROI', 'exportROI'); tog('#sFemur', 'showFemur');
-  swatch();
-  $$('.preset').forEach(b => { const p = COLOUR_PRESETS[b.dataset.preset]; b.classList.toggle('active', p.hMin === settings.hMin && p.hMax === settings.hMax); });
+  $('#csvNames').checked = !!settings.csvNames;
   renderAbout();
-}
-
-function swatch() {
-  const stops = [];
-  for (let h = settings.hMin; h <= settings.hMax; h += 10) stops.push(`hsl(${h} 85% 45%)`);
-  $('#hsvSwatch').style.background = stops.length > 1 ? `linear-gradient(90deg, ${stops.join(',')})` : `hsl(${settings.hMin} 85% 45%)`;
 }
 
 async function renderAbout() {
@@ -1961,22 +1899,7 @@ async function renderAbout() {
     <div class="av">Version ${ex.APP_VERSION}</div>`;
 }
 
-function initSettings() {
-  $$('.preset').forEach(b => b.addEventListener('click', () => {
-    Object.assign(settings, COLOUR_PRESETS[b.dataset.preset]);
-    store.saveSettings(settings); enterSettings();
-    toast(`Sticker colour: ${b.textContent.trim()} — applies to the next analysis (or Re-run AI detection).`, 3500);
-  }));
-  $('#resetHsv').onclick = () => {
-    Object.assign(settings, { hMin: store.DEFAULT_SETTINGS.hMin, hMax: store.DEFAULT_SETTINGS.hMax, sMin: store.DEFAULT_SETTINGS.sMin, vMin: store.DEFAULT_SETTINGS.vMin, stickerPct: store.DEFAULT_SETTINGS.stickerPct });
-    store.saveSettings(settings); enterSettings(); toast('Colour defaults restored.');
-  };
-  $('#runTestsBtn').onclick = () => {
-    const res = runTests();
-    const pass = res.filter(r => r.pass).length;
-    $('#testOut').innerHTML = `<li><b>${pass}/${res.length} passed</b></li>` + res.map(r => `<li><span class="${r.pass ? 'pass' : 'fail'}">${r.pass ? 'PASS' : 'FAIL'}</span> ${esc(r.name)}${r.detail ? ` <span class="muted">— ${esc(r.detail)}</span>` : ''}</li>`).join('');
-  };
-}
+function initSettings() { /* settings controls are bound in initRecords (backup / import / export / names) */ }
 
 /* ======================================================================= */
 /* Service worker, offline readiness                                        */

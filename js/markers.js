@@ -558,6 +558,44 @@ export function smallPhotoPass(o, base, best) {
   return best;
 }
 
+/**
+ * Robust detection: the body outline (segmentation mask) only narrows the search. If the
+ * outline is poor (e.g. a browser/GPU returns a shifted or partial mask) it can hide a
+ * sticker on the body's edge. When not all three stickers are found with the outline,
+ * search again without it and keep the result that finds more stickers (never an
+ * implausible one).
+ */
+export function detectRobust(o) {
+  const a = detectMarkersAdaptive(o);
+  if (a.accepted === 3 || !o.personMask) return a;
+  const b = detectMarkersAdaptive({ ...o, personMask: null });
+  if (b.accepted > a.accepted && !b.rejectedTriple && !b.clothingMatches) {
+    b.maskFallback = true;
+    b.ms += a.ms;
+    return b;
+  }
+  return a;
+}
+
+/**
+ * Is the body outline trustworthy? The hip and both shoulders found by the body model must
+ * lie inside it, and it must cover a sensible share of the photo.
+ */
+export function maskLooksValid(pm, landmarks, idx = [11, 12, 23, 24]) {
+  if (!pm || !landmarks) return false;
+  if (!(pm.coverage > 0.01 && pm.coverage < 0.75)) return false;
+  let inside = 0, n = 0;
+  for (const i of idx) {
+    const p = landmarks[i];
+    if (!p || p.visibility < 0.3) continue;
+    n++;
+    const mx = Math.min(pm.width - 1, Math.max(0, Math.round(p.x * pm.sx)));
+    const my = Math.min(pm.height - 1, Math.max(0, Math.round(p.y * pm.sy)));
+    if (pm.data[my * pm.width + mx]) inside++;
+  }
+  return n > 0 && inside / n >= 0.75;
+}
+
 function assignPartial(cands, ctx, side) {
   const out = {};
   if (!cands.length) return out;
