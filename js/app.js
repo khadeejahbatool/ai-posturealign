@@ -1307,6 +1307,45 @@ async function pdfForRecord(rec, jpegBlob, w, h, withValidation) {
   return ex.buildReportPDF(rec, url, w || c.width, h || c.height, v);
 }
 
+/** Downscaled JPEG data URL of a stored photo blob. */
+async function photoDataURL(blob, maxSide = 1300) {
+  const bmp = await createImageBitmap(blob);
+  const s = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close && bmp.close();
+  return { url: c.toDataURL('image/jpeg', 0.86), w: c.width, h: c.height };
+}
+
+/** Patient-friendly PDF report (results, graphs, photos, study validity). `extra` = current, not yet saved record. */
+async function patientReportPDF(patientId, extra) {
+  toast('Preparing PDF…');
+  let all = await store.listRecords();
+  if (extra) all = [...all.filter(r => r.id !== extra.id), extra];
+  const study = buildValidation(all, { loaLimit: settings.valLoaLimit, target: settings.valTarget, iccMin: settings.valIccMin });
+  const mdc = study.reliability.stats.mdc95;
+  const p = buildPatients(all, { loaLimit: settings.valLoaLimit, mdc95: mdc }).find(x => x.key === patientKey(patientId));
+  if (!p) throw new Error('No saved analysis for this patient yet.');
+  const sessions = [];
+  for (const key of ['Pre', 'Post']) {
+    const x = p.sessions[key];
+    if (!x || !x.t1) continue;
+    const ph = x.t1.annotatedJpeg ? await photoDataURL(x.t1.annotatedJpeg) : null;
+    sessions.push({ key, date: new Date(x.t1.Timestamp).toLocaleDateString(), apt: x.app, interp: x.t1.Interpretation || '', apecs: x.apecs,
+      diff: x.diffApecs, within: x.apecsWithin, retest: x.retest, img: ph && ph.url, imgW: ph && ph.w, imgH: ph && ph.h });
+  }
+  const a = study.pairs[0], rl = study.reliability.stats;
+  const last = p.records[p.records.length - 1];
+  return ex.buildPatientReportPDF({
+    serial: p.serial, name: p.name, id: p.id, side: p.side, examiner: last && last.Examiner, sessions,
+    change: p.change, realChange: p.realChange, mdc, loaLimit: settings.valLoaLimit,
+    validity: { light: a.verdict.light, n: a.stats.n, target: study.target, icc: a.stats.icc, iccLo: a.stats.iccLo, iccHi: a.stats.iccHi,
+      bias: a.stats.bias, loaLow: a.stats.loaLow, loaHigh: a.stats.loaHigh, iccMin: settings.valIccMin, relN: rl.n, relIcc: rl.icc },
+  });
+}
+const reportName = p => `${String(p.name || p.id).replace(/[^A-Za-z0-9_-]+/g, '-')}_Report_${ex.stamp()}.pdf`;
+
 /** Semicircular gauge: −20° … +40°, posterior (blue) | anterior (green → coral). */
 function drawGauge(apt) {
   const min = -20, max = 40, cx = 120, cy = 122, R = 96;
@@ -1328,10 +1367,8 @@ function drawGauge(apt) {
 }
 
 const EXPORTS = {
+  pdf: { icon: 'file', tone: 'coral', label: 'PDF report', sub: 'Result, graphs, photos and validity' },
   jpg: { icon: 'image', tone: 'sky', label: 'Marked photo (JPG)', sub: 'Full resolution' },
-  png: { icon: 'image', tone: 'purple', label: 'Marked photo (PNG)', sub: 'Lossless' },
-  pdf: { icon: 'file', tone: 'coral', label: 'PDF report', sub: '1 page' },
-  pdfval: { icon: 'file', tone: 'coral', label: 'PDF report + validity summary', sub: 'Report with study statistics' },
   csv: { icon: 'table', tone: 'mint', label: 'CSV – this patient', sub: 'All photos of this patient' },
   allcsv: { icon: 'table', tone: 'mint', label: 'CSV – all patients', sub: 'For SPSS / Excel' },
 };
@@ -1341,7 +1378,12 @@ async function buildExport(kind) {
   const rec = buildRecord();
   if (kind === 'jpg') return { blob: await annotatedBlob('jpg'), name: ex.fileName(rec, 'jpg') };
   if (kind === 'png') { toast('Preparing PNG…'); return { blob: await annotatedBlob('png'), name: ex.fileName(rec, 'png') }; }
-  if (kind === 'pdf' || kind === 'pdfval') { toast('Preparing PDF…'); return { blob: await pdfForRecord(rec, await annotatedBlob('jpg'), 0, 0, kind === 'pdfval'), name: ex.fileName(rec, 'pdf') }; }
+  if (kind === 'pdf') {
+    let extra = null;
+    if (!state.savedId) { extra = { ...rec, id: -1, annotatedJpeg: await annotatedBlob('jpg') }; }
+    else { const saved = await store.getRecord(state.savedId); extra = saved ? { ...saved, ...rec, id: state.savedId, annotatedJpeg: saved.annotatedJpeg || await annotatedBlob('jpg') } : null; }
+    return { blob: await patientReportPDF(rec.Patient_ID, extra), name: reportName({ name: rec.Patient_Name, id: rec.Patient_ID }) };
+  }
   if (kind === 'csv') {
     const saved = (await store.listRecords()).filter(r => r.Patient_ID === rec.Patient_ID);
     const rows = state.savedId ? saved : [...saved, rec];
@@ -1356,7 +1398,9 @@ function openExportSheet(mode) {
   openSheet(mode === 'share' ? 'Share' : 'Save', Object.entries(EXPORTS).map(([kind, e]) => ({
     ...e,
     onClick: async () => {
-      const { blob, name } = await buildExport(kind);
+      let out;
+      try { out = await buildExport(kind); } catch (err) { console.error(err); toast('Could not create the file: ' + err.message, 4000); return; }
+      const { blob, name } = out;
       if (mode === 'share') {
         try { if (await ex.shareBlob(blob, name, name)) return; } catch (err) { if (err && err.name === 'AbortError') return; }
       }
@@ -1543,7 +1587,7 @@ async function renderProfile() {
       <div class="prof-name">${esc(p.name || p.id)}</div>
       <div class="prof-acts">
         <button class="icon-btn soft" id="pfRename" aria-label="Edit name"><svg><use href="#i-edit"/></svg></button>
-        <button class="icon-btn soft" id="pfCsv" aria-label="Patient CSV"><svg><use href="#i-download"/></svg></button>
+        <button class="icon-btn soft" id="pfCsv" aria-label="Save report"><svg><use href="#i-download"/></svg></button>
         <button class="icon-btn soft" id="pfDelete" aria-label="Delete patient"><svg><use href="#i-trash"/></svg></button>
       </div></div>
     <div class="sess-grid">`;
@@ -1621,7 +1665,13 @@ async function renderProfile() {
     for (const r of p.records) await store.updateRecord(r.id, { Patient_Name: nn });
     toast('Name updated ✓'); renderProfile();
   };
-  $('#pfCsv').onclick = () => ex.downloadBlob(ex.csvBlob(p.records, { names: settings.csvNames }), `${String(p.id).replace(/[^A-Za-z0-9_-]+/g, '-')}_all_${ex.stamp()}.csv`);
+  $('#pfCsv').onclick = () => openSheet('Save', [
+    { icon: 'file', tone: 'coral', label: 'PDF report', sub: 'Result, graphs, photos and validity', onClick: async () => {
+      try { ex.downloadBlob(await patientReportPDF(p.id), reportName(p)); } catch (err) { console.error(err); toast('Could not create the PDF: ' + err.message, 4000); }
+    } },
+    { icon: 'table', tone: 'mint', label: 'CSV data', sub: 'All analyses of this patient', onClick: () =>
+      ex.downloadBlob(ex.csvBlob(p.records, { names: settings.csvNames }), `${String(p.id).replace(/[^A-Za-z0-9_-]+/g, '-')}_all_${ex.stamp()}.csv`) },
+  ]);
   $('#pfDelete').onclick = async () => {
     if (!(await confirmDlg(`Delete patient <b>#${p.serial} ${esc(p.name || p.id)}</b> and all ${p.records.length} analyses? This cannot be undone.`, 'Delete', 'danger'))) return;
     for (const r of p.records) await store.deleteRecord(r.id);
@@ -1669,7 +1719,7 @@ async function openRecord(id) {
     }
   } else if (act === 'jpg' && r.annotatedJpeg) ex.downloadBlob(r.annotatedJpeg, ex.fileName(r, 'jpg'));
   else if (act === 'csv') ex.downloadBlob(ex.csvBlob([r], { names: settings.csvNames }), ex.fileName(r, 'csv'));
-  else if (act === 'pdf' && r.annotatedJpeg) ex.downloadBlob(await pdfForRecord(r, r.annotatedJpeg, r.Image_Width, r.Image_Height, false), ex.fileName(r, 'pdf'));
+  else if (act === 'pdf') ex.downloadBlob(await patientReportPDF(r.Patient_ID), reportName({ name: r.Patient_Name, id: r.Patient_ID }));
   if (current === 'records') renderRecords(); else if (current === 'profile') renderProfile();
 }
 
@@ -1678,7 +1728,10 @@ function initRecords() {
   $('#recFilter').addEventListener('change', renderRecords);
   $$('input[name="recTab"]').forEach(r => r.addEventListener('change', renderRecords));
   $('#csvNames').addEventListener('change', () => { settings.csvNames = $('#csvNames').checked; store.saveSettings(settings); });
-  $('#recExportAll').onclick = exportAllCSV;
+  $('#recExportAll').onclick = () => openSheet('Export', [
+    { icon: 'table', tone: 'mint', label: 'All patients (CSV)', sub: 'For SPSS / Excel', onClick: exportAllCSV },
+    { icon: 'file', tone: 'coral', label: 'Validity summary (PDF)', sub: 'Study statistics', onClick: () => $('#valPdf').click() },
+  ]);
   $('#backupBtn').onclick = async () => {
     const all = await store.listRecords();
     if (!all.length) { toast('Nothing to back up yet.'); return; }

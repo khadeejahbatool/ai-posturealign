@@ -6,7 +6,7 @@
 
 import { fmt2, round2, RAD } from './geometry.js';
 
-export const APP_VERSION = '2.3.0';
+export const APP_VERSION = '2.4.0';
 export const APP_NAME = 'Align AI';
 export const APP_AUTHOR = 'Dr. Syeda Khadija Batool';
 
@@ -431,7 +431,7 @@ export function addValidationPage(doc, v) {
   let y = 18;
   const need = (h) => { if (y + h > 276) { footer(doc); doc.addPage(); y = 18; } };
   doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
-  doc.text('Validity and reliability of the AI PostureAlign APT measurement', M, y); y += 6;
+  doc.text('Validity and reliability of the Align AI APT measurement', M, y); y += 6;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90);
   doc.text(pdfSafe(`Generated ${new Date().toLocaleString()} | ${v.participants} participant(s), ${v.totalRecords} analyses | acceptable limits of agreement +/-${fmt2(v.loaLimit)} deg | planned n = ${v.target}`), M, y);
   doc.setTextColor(0); y += 7;
@@ -546,4 +546,177 @@ export function drawBlandAltman(canvas, ba, nameA, nameB, limit) {
   for (let i = 0; i < xs.length; i++) { ctx.beginPath(); ctx.arc(X(xs[i]), Y(ys[i]), 4, 0, Math.PI * 2); ctx.fill(); }
   ctx.fillStyle = fg; ctx.font = '11px system-ui';
   ctx.fillText(`Difference ${nameA} − ${nameB} (°)`, pl + 6, pt + 10);
+}
+
+/* ======================================================================= */
+/* Patient report PDF — clean, patient-friendly A4 page                     */
+/* ======================================================================= */
+
+const C_MINT = [18, 184, 134], C_MINT_D = [10, 127, 94], C_INK = [22, 27, 34], C_MUTED = [110, 118, 129],
+  C_LINE = [226, 230, 236], C_SOFT = [244, 246, 249], C_PRE = [61, 139, 253], C_POST = [10, 145, 104], C_APECS = [150, 158, 170];
+const LIGHTS = {
+  green: { fg: [10, 145, 104], bg: [227, 248, 240], word: 'VALID' },
+  amber: { fg: [196, 124, 0], bg: [255, 244, 222], word: 'ON TRACK' },
+  red: { fg: [201, 42, 42], bg: [255, 233, 233], word: 'NOT VALID YET' },
+  grey: { fg: [110, 118, 129], bg: [241, 243, 245], word: 'COLLECTING DATA' },
+};
+const sgn = v => (Number.isFinite(v) ? (v > 0 ? '+' : v < 0 ? '-' : '') + fmt2(Math.abs(v)) : '-');
+const deg = v => (Number.isFinite(v) ? sgn(v).replace(/^\+/, '') + ' deg' : '-');
+
+/** Colour on the clinical scale (posterior blue → neutral green → anterior amber → coral). */
+function scaleColour(v) {
+  const stops = [[-20, [61, 139, 253]], [0, [18, 184, 134]], [20, [245, 165, 36]], [40, [255, 107, 87]]];
+  for (let i = 1; i < stops.length; i++) {
+    const [a, ca] = stops[i - 1], [b, cb] = stops[i];
+    if (v <= b) { const t = Math.max(0, (v - a) / (b - a)); return ca.map((c, k) => Math.round(c + t * (cb[k] - c))); }
+  }
+  return stops.at(-1)[1];
+}
+
+/**
+ * data = { serial, name, id, side, examiner, sessions:[{key, date, apt, interp, apecs, diff, within, retest, diffRetest,
+ *          retestWithin, img, imgW, imgH}], change, realChange, mdc, loaLimit,
+ *          validity:{ light, n, target, icc, iccLo, iccHi, bias, loaLow, loaHigh, relN, relIcc, met } }
+ */
+export function buildPatientReportPDF(data) {
+  const doc = newPDF();
+  const PW = 210, M = 14, W = PW - 2 * M;
+  const T = (rgb) => doc.setTextColor(...rgb), F = (rgb) => doc.setFillColor(...rgb), D = (rgb) => doc.setDrawColor(...rgb);
+  const font = (size, bold) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); };
+  const txt = (s, x, y, o) => doc.text(pdfSafe(s), x, y, o);
+
+  // ---------- header
+  F(C_MINT); doc.rect(0, 0, PW, 34, 'F');
+  F(C_MINT_D); doc.rect(0, 30, PW, 4, 'F');
+  // logo mark
+  F([255, 255, 255]); doc.roundedRect(M, 8, 17, 17, 4, 4, 'F');
+  D(C_MINT); doc.setLineWidth(1.6); doc.line(M + 4.5, 21.5, M + 8.5, 11); doc.line(M + 8.5, 11, M + 12.5, 21.5);
+  D([255, 107, 87]); doc.setLineWidth(1.2); doc.line(M + 5.2, 18.2, M + 11.8, 16.6);
+  T([255, 255, 255]); font(20, true); txt(APP_NAME, M + 22, 16.5);
+  font(10, false); txt('Pelvic Tilt Assessment Report', M + 22, 23);
+  font(8.5, false); txt(`by ${APP_AUTHOR}`, PW - M, 16.5, { align: 'right' });
+  txt(`Report date: ${new Date().toLocaleDateString()}`, PW - M, 23, { align: 'right' });
+
+  // ---------- patient card
+  let y = 42;
+  F(C_SOFT); doc.roundedRect(M, y, W, 20, 3, 3, 'F');
+  F(C_MINT); doc.circle(M + 10, y + 10, 6, 'F');
+  T([255, 255, 255]); font(11, true); txt(String(data.serial || ''), M + 10, y + 11.8, { align: 'center' });
+  T(C_INK); font(14, true); txt(data.name || data.id, M + 20, y + 8.5);
+  T(C_MUTED); font(9, false);
+  txt([`Patient ID ${data.id}`, data.side, data.examiner ? `Examiner ${data.examiner}` : ''].filter(Boolean).join('   |   '), M + 20, y + 15);
+  y += 28;
+
+  // ---------- result cards
+  T(C_INK); font(11.5, true); txt('Anterior Pelvic Tilt (APT)', M, y); y += 4;
+  const ss = data.sessions;
+  const gap = 6, cw = ss.length > 1 ? (W - gap) / 2 : W, ch = 40;
+  ss.forEach((s, i) => {
+    const x = M + i * (cw + gap), col = s.key === 'Post' ? C_POST : C_PRE;
+    D(C_LINE); doc.setLineWidth(0.3); F([255, 255, 255]); doc.roundedRect(x, y, cw, ch, 3, 3, 'FD');
+    F(col); doc.roundedRect(x, y, 2.2, ch, 1, 1, 'F');
+    F(col); doc.roundedRect(x + 6, y + 4.5, s.key === 'Post' ? 31 : 28, 6, 3, 3, 'F');
+    T([255, 255, 255]); font(7.5, true); txt(s.key === 'Post' ? 'POST-TREATMENT' : 'PRE-TREATMENT', x + 8, y + 8.6);
+    T(C_MUTED); font(8, false); txt(s.date || '', x + cw - 5, y + 8.6, { align: 'right' });
+    T(col); font(26, true); txt(Number.isFinite(s.apt) ? `${fmt2(s.apt)}°` : '-', x + 6, y + 22);
+    T(C_INK); font(8.5, true); txt((s.interp || '').replace(/\s*\(.*\)$/, ''), x + 6, y + 28);
+    T(C_MUTED); font(8, false);
+    const ap = Number.isFinite(s.apecs) ? `APECS ${fmt2(s.apecs)}°   |   difference ${sgn(s.diff)}°` : 'APECS value not entered';
+    txt(ap, x + 6, y + 33.5);
+    if (s.within !== null && s.within !== undefined) {
+      T(s.within ? C_POST : [201, 42, 42]); font(8, true);
+      txt(s.within ? `Agrees with APECS (within +/-${fmt2(data.loaLimit)}°)` : `Differs from APECS by more than ${fmt2(data.loaLimit)}°`, x + 6, y + 37.8);
+    } else if (Number.isFinite(s.retest)) { T(C_MUTED); font(8, false); txt(`Trial 2: ${fmt2(s.retest)}°`, x + 6, y + 37.8); }
+  });
+  y += ch + 5;
+  if (Number.isFinite(data.change)) {
+    const good = data.change < 0;
+    F(good ? [227, 248, 240] : C_SOFT); doc.roundedRect(M, y, W, 11, 3, 3, 'F');
+    T(C_MUTED); font(9, true); txt('Change Pre -> Post', M + 5, y + 7.2);
+    T(good ? C_POST : [210, 90, 60]); font(13, true); txt(`${sgn(data.change)}\u00B0`, M + 42, y + 7.6);
+    T(C_INK); font(8.5, true);
+    const parts = [data.realChange === null ? '' : data.realChange ? 'Real change' : 'Within measurement error',
+      Number.isFinite(data.mdc) ? `smallest real change ${fmt2(data.mdc)}\u00B0` : '', good ? 'tilt reduced after treatment' : ''].filter(Boolean);
+    txt(parts.join('   |   '), M + 64, y + 7.2);
+    y += 18;
+  } else y += 5;
+
+  // ---------- graph 1: clinical scale
+  T(C_INK); font(11.5, true); txt('Where the patient sits on the scale', M, y); y += 9;
+  const sx0 = M + 4, sx1 = PW - M - 4, sMin = -20, sMax = 40, X = v => sx0 + (Math.max(sMin, Math.min(sMax, v)) - sMin) / (sMax - sMin) * (sx1 - sx0);
+  for (let v = sMin; v < sMax; v += 0.5) { F(scaleColour(v + 0.25)); doc.rect(X(v), y, X(v + 0.5) - X(v) + 0.15, 5, 'F'); }
+  T(C_MUTED); font(7.5, false);
+  for (const t of [-20, -10, 0, 10, 20, 30, 40]) { D([255, 255, 255]); doc.setLineWidth(0.4); doc.line(X(t), y, X(t), y + 5); txt(`${t > 0 ? '+' : ''}${t}°`, X(t), y + 9.5, { align: 'center' }); }
+  font(7.5, true); T(C_PRE); txt('Posterior tilt', X(-10), y + 14, { align: 'center' }); T(C_MINT_D); txt('Neutral', X(0), y + 14, { align: 'center' }); T([210, 90, 60]); txt('Anterior tilt', X(22), y + 14, { align: 'center' });
+  ss.forEach((s, i) => {
+    if (!Number.isFinite(s.apt)) return;
+    const col = s.key === 'Post' ? C_POST : C_PRE, px = X(s.apt);
+    F(col); doc.triangle(px - 2.4, y - 3.6, px + 2.4, y - 3.6, px, y - 0.4, 'F');
+    font(8, true); T(col); txt(`${s.key} ${fmt2(s.apt)}°`, px, y - 4.8 - (ss.length > 1 && Math.abs(X(ss[0].apt) - X(ss[1].apt)) < 22 && i === 1 ? 4 : 0), { align: 'center' });
+  });
+  y += 22;
+
+  // ---------- graph 2 (left): app vs APECS bars · photos (right)
+  const footerTop = 279, vH = 30, vy = footerTop - 6 - vH;
+  const pics = ss.filter(s => s.img);
+  const gx = M, gw = pics.length ? 98 : W, gh = vy - 10 - (y + 8) - 8;
+  T(C_INK); font(11.5, true); txt('App vs APECS', gx, y);
+  F(ss.length === 1 && ss[0].key === 'Post' ? C_POST : C_PRE); doc.rect(gx + 38, y - 2.6, 3, 3, 'F'); T(C_MUTED); font(8, false); txt('Align AI', gx + 42.5, y);
+  F(C_APECS); doc.rect(gx + 58, y - 2.6, 3, 3, 'F'); txt('APECS', gx + 62.5, y);
+  const vals = ss.flatMap(s => [s.apt, s.apecs]).filter(Number.isFinite);
+  const hi = Math.max(5, ...vals), lo = Math.min(0, ...vals);
+  const step = (hi - lo) > 30 ? 10 : 5, top = Math.ceil(hi / step) * step, bot = Math.floor(lo / step) * step;
+  const py0 = y + 8, py1 = py0 + gh, Y = v => py1 - (v - bot) / (top - bot) * gh, ax = gx + 10;
+  font(7, false); T(C_MUTED); D(C_LINE); doc.setLineWidth(0.25);
+  for (let t = bot; t <= top + 1e-9; t += step) { doc.line(ax, Y(t), gx + gw, Y(t)); txt(`${t}°`, ax - 1.5, Y(t) + 1, { align: 'right' }); }
+  const gW = (gx + gw - ax) / ss.length;
+  ss.forEach((s, i) => {
+    const cx = ax + gW * (i + 0.5), bw = Math.min(14, gW / 4);
+    [[s.apt, s.key === 'Post' ? C_POST : C_PRE, -1], [s.apecs, C_APECS, 1]].forEach(([v, col, side]) => {
+      if (!Number.isFinite(v)) return;
+      const bx = cx + (side < 0 ? -bw - 1 : 1);
+      F(col); doc.rect(bx, Math.min(Y(v), Y(0)), bw, Math.max(0.4, Math.abs(Y(v) - Y(0))), 'F');
+      T(C_INK); font(7.5, true); txt(fmt2(v), bx + bw / 2, (v >= 0 ? Y(v) - 1.4 : Y(v) + 3.6), { align: 'center' });
+    });
+    T(C_MUTED); font(8, true); txt(s.key, cx, py1 + 5, { align: 'center' });
+  });
+  D([160, 166, 175]); doc.setLineWidth(0.35); doc.line(ax, Y(0), gx + gw, Y(0));
+
+  if (pics.length) {
+    const px0 = gx + gw + 8, pwAll = PW - M - px0;
+    T(C_INK); font(11.5, true); txt('Marked photo' + (pics.length > 1 ? 's' : ''), px0, y);
+    const pyTop = y + 4, pH = py1 + 6 - pyTop, pw = (pwAll - 3 * (pics.length - 1)) / pics.length;
+    pics.forEach((s, i) => {
+      const bx = px0 + i * (pw + 3);
+      F(C_SOFT); doc.roundedRect(bx, pyTop, pw, pH, 2.5, 2.5, 'F');
+      const sc = Math.min((pw - 2) / s.imgW, (pH - 2) / s.imgH), iw = s.imgW * sc, ih = s.imgH * sc;
+      doc.addImage(s.img, 'JPEG', bx + (pw - iw) / 2, pyTop + (pH - ih) / 2, iw, ih, undefined, 'FAST');
+      const col = s.key === 'Post' ? C_POST : C_PRE;
+      F(col); doc.roundedRect(bx + 2, pyTop + 2, 12, 5, 2.5, 2.5, 'F');
+      T([255, 255, 255]); font(7, true); txt(s.key, bx + 8, pyTop + 5.4, { align: 'center' });
+    });
+  }
+
+  // ---------- validity status
+  const v = data.validity || {}, L = LIGHTS[v.light] || LIGHTS.grey;
+  F(L.bg); doc.roundedRect(M, vy, W, vH, 3, 3, 'F');
+  F(L.fg); doc.circle(M + 8, vy + 8.5, 3.2, 'F');
+  T(L.fg); font(11, true); txt(`Validity against APECS: ${L.word}`, M + 14, vy + 10);
+  T(C_MUTED); font(8, false); txt(`Study data: ${v.n || 0} of ${v.target || '-'} patients`, PW - M - 5, vy + 10, { align: 'right' });
+  T(C_INK); font(8.5, false);
+  const line1 = v.n >= 3
+    ? `ICC ${fmt2(v.icc)} (95% CI ${fmt2(v.iccLo)} to ${fmt2(v.iccHi)})   |   mean difference ${sgn(v.bias)}°   |   95% limits of agreement ${sgn(v.loaLow)}° to ${sgn(v.loaHigh)}°`
+    : 'Validity statistics appear once at least 3 patients have an APECS value.';
+  txt(line1, M + 6, vy + 17.5);
+  T(C_MUTED); font(7.5, false);
+  const crit = `Valid when ICC >= ${fmt2(v.iccMin || 0.75)} (lower 95% CI too), limits of agreement within +/-${fmt2(data.loaLimit)}° and at least 10 patients.`
+    + (v.relN >= 3 ? `   Test-retest ICC ${fmt2(v.relIcc)} (n = ${v.relN}).` : '');
+  doc.text(doc.splitTextToSize(pdfSafe(crit), W - 12), M + 6, vy + 23.5);
+
+  // ---------- footer
+  D(C_LINE); doc.setLineWidth(0.3); doc.line(M, 283, PW - M, 283);
+  T(C_MUTED); font(7.5, false);
+  txt('Research use. Results should be interpreted by a qualified physiotherapist. Measured on-device; no data left the phone.', M, 288);
+  txt(`${APP_NAME} v${APP_VERSION}`, PW - M, 288, { align: 'right' });
+  return doc.output('blob');
 }

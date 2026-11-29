@@ -5,7 +5,7 @@
  * taps "reload" (SKIP_WAITING message). No request ever leaves the device except
  * same-origin fetches of the app's own files.
  */
-const VERSION = 'v2.3.0';
+const VERSION = 'v2.4.0';
 const CACHE = `alignai-${VERSION}`;
 const OPTIONAL_CACHE = 'alignai-optional'; // heavy model, cached on first use
 
