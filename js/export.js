@@ -6,7 +6,7 @@
 
 import { fmt2, round2, RAD } from './geometry.js';
 
-export const APP_VERSION = '1.5.1';
+export const APP_VERSION = '1.6.0';
 export const APP_NAME = 'AI PostureAlign – Pelvic Tilt Analyzer';
 export const APP_AUTHOR = 'Dr. Syeda Khadija';
 
@@ -70,7 +70,18 @@ export function csvBlob(records, opt = {}) {
 
 /* ---------------- download / share ---------------- */
 
+/** iPhone / iPad (incl. iPadOS that reports itself as a Mac). */
+export function isIOS() {
+  return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+/**
+ * Save a file. Android / computers: normal download. iPhone: home-screen apps cannot download
+ * files, so a small sheet appears whose button opens the iOS Share sheet (Save to Files,
+ * WhatsApp, Mail, AirDrop …). The button press is a fresh user gesture, which iOS requires.
+ */
 export function downloadBlob(blob, name) {
+  if (isIOS()) { iosSaveSheet(blob, name); return; }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = name; a.rel = 'noopener';
@@ -78,6 +89,34 @@ export function downloadBlob(blob, name) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+function iosSaveSheet(blob, name) {
+  document.querySelectorAll('.ios-save').forEach(e => e.remove());
+  const wrap = document.createElement('div');
+  wrap.className = 'ios-save';
+  const kb = blob.size < 1048576 ? `${Math.max(1, Math.round(blob.size / 1024))} KB` : `${(blob.size / 1048576).toFixed(1)} MB`;
+  wrap.innerHTML = `<div class="ios-card"><div class="ios-title">File ready</div><div class="ios-name"></div>
+    <button class="btn primary block" data-a="share">⬆ Save / Share…</button>
+    <button class="btn block" data-a="open">Open file</button>
+    <button class="btn ghost block" data-a="close">Close</button>
+    <p class="hint small">Choose <b>Save to Files</b> to keep it on the iPhone, or send it (WhatsApp, Mail, AirDrop).</p></div>`;
+  wrap.querySelector('.ios-name').textContent = `${name} · ${kb}`;
+  const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+  wrap.addEventListener('click', async (e) => {
+    const a = e.target.closest('button') && e.target.closest('button').dataset.a;
+    if (!a) { if (e.target === wrap) wrap.remove(); return; }
+    if (a === 'close') { wrap.remove(); return; }
+    if (a === 'share' && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); wrap.remove(); } catch (err) { if (err.name !== 'AbortError') alert('Sharing failed: ' + err.message); }
+      return;
+    }
+    // fallback: open the file; iOS then offers its own Share → Save to Files
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank') || (location.href = url);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  });
+  document.body.appendChild(wrap);
 }
 
 export function canShareFiles() {

@@ -97,6 +97,13 @@ Send them the same link (WhatsApp, e-mail…). They open it in Chrome (Android) 
 same way. If WhatsApp opens the link in its own browser, tap ⋮ / the compass icon → **Open in Chrome / Safari** first.
 Every phone keeps **its own** records; nothing is shared between phones. To combine data, export the CSV.
 
+### Moving data between devices (laptop ↔ phone)
+Data is stored only on the device (and per web address) where it was saved. To move it: **Patients → 💾 Backup all
+data (file)** on the old device, send the file (AirDrop, Files, e-mail, WhatsApp as *Document*), then on the new device
+**Patients → 📥 Restore / import data**. CSV exports from older versions can be imported the same way (measurements
+only, no images). Duplicates are skipped. On iPhone every download opens the Share sheet (*Save to Files*, WhatsApp,
+Mail …), because home-screen web apps cannot download files directly.
+
 Saved records live in the phone's IndexedDB. The app asks Chrome for **persistent storage** so Android does not clear
 it; the Records screen shows whether this was granted. Export CSV/PDF regularly as a backup.
 
@@ -160,7 +167,7 @@ Troubleshooting:
 ## 6. Methods (text for the thesis)
 
 > **Image analysis pipeline.** Lateral photographs were analysed with a custom offline progressive web application
-> (AI PostureAlign v1.5.1) running entirely on the examiner's smartphone. First, a deep convolutional neural network
+> (AI PostureAlign v1.6.0) running entirely on the examiner's smartphone. First, a deep convolutional neural network
 > for human pose estimation, BlazePose GHUM (MediaPipe Pose Landmarker, *pose_landmarker_full*, MediaPipe Tasks Vision
 > 1.2.3, executed on-device via WebAssembly with a GPU/WebGL2 delegate and automatic CPU fallback), estimated 33
 > body landmarks and a per-pixel person-segmentation probability map. The segmentation map was thresholded at 0.5 and
@@ -245,6 +252,7 @@ ai-posturealign/
 │   ├── markers.js        HSV, morphology, components, contour features, scoring, labelling
 │   ├── geometry.js       calibration rotation, computeAPT, femur angle
 │   ├── stats.js          mean/SD, Pearson r ± CI, Bland–Altman, ICC(2,1) ± CI, SEM, MDC95, F/t distributions
+│   ├── backup.js         backup / restore between devices (JSON, CSV import)
 │   ├── validation.js     validity / reliability / detection report from saved records
 │   ├── viewer.js         zoom/pan, drag handles, loupe, long-press
 │   ├── storage.js        IndexedDB (idb) records, localStorage settings, persist()

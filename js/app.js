@@ -15,6 +15,7 @@ import * as ex from './export.js';
 import { buildValidation, appAPT, trialOf, num } from './validation.js';
 import { buildPatients, patientKey, nextPatientId } from './patients.js';
 import { runTests } from './tests.js';
+import { makeBackupBlob, recordsFromBackupJSON, recordsFromCSV, mergePlan, hydrateImages } from './backup.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -1348,6 +1349,33 @@ function initRecords() {
   $$('input[name="recTab"]').forEach(r => r.addEventListener('change', renderRecords));
   $('#csvNames').addEventListener('change', () => { settings.csvNames = $('#csvNames').checked; store.saveSettings(settings); });
   $('#recExportAll').onclick = exportAllCSV;
+  $('#backupBtn').onclick = async () => {
+    const all = await store.listRecords();
+    if (!all.length) { toast('Nothing to back up yet.'); return; }
+    toast('Preparing backup…');
+    const blob = await makeBackupBlob(all, { includeImages: $('#backupImages').checked, appVersion: ex.APP_VERSION });
+    ex.downloadBlob(blob, `PostureAlign_Backup_${all.length}records_${ex.stamp()}.json`);
+  };
+  $('#restoreBtn').onclick = () => $('#restoreInput').click();
+  $('#restoreInput').addEventListener('change', async (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const text = await f.text();
+      const isJSON = /\.json$/i.test(f.name) || text.trim().startsWith('{');
+      const incoming = isJSON ? recordsFromBackupJSON(text) : recordsFromCSV(text);
+      const plan = mergePlan(await store.listRecords(), incoming);
+      const ok = await confirmDlg(`<b>${esc(f.name)}</b><br>${incoming.length} analyses in the file: <b>${plan.add.length} new</b>, ${plan.skipped.length} already on this device (skipped).${isJSON ? '' : '<br><span class="small muted">CSV files contain the measurements but no images.</span>'}<br>Import now?`, 'Import');
+      if (!ok) return;
+      for (const r of plan.add) await store.saveRecord(await hydrateImages({ ...r }));
+      toast(`Imported ${plan.add.length} analyses ✓`, 3500);
+      renderRecords();
+    } catch (err) {
+      console.error(err);
+      dialog(`<h2>Could not import</h2><p>${esc(err.message)}</p>`);
+    }
+  });
   $('#recClearAll').onclick = async () => {
     if (!(await confirmDlg('Delete ALL saved records and images from this device?', 'Continue', 'danger'))) return;
     const typed = await dialog('<p><b>This cannot be undone.</b> Type <code>DELETE</code> to confirm.</p><input id="delConfirm" autocomplete="off">',

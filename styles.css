@@ -409,3 +409,9 @@ input:focus, select:focus, textarea:focus { outline: 3px solid color-mix(in srgb
 
 .implausible { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: #ffe3e3; color: #8a1c1c; font-weight: 800; font-size: .9rem; text-align: left; }
 .btn.preset.active { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 30%, transparent); }
+
+/* iPhone save sheet */
+.ios-save { position: fixed; inset: 0; z-index: 90; background: rgba(5, 20, 18, .55); display: flex; align-items: flex-end; justify-content: center; padding: 12px; }
+.ios-card { background: var(--card); border-radius: 22px; padding: 18px; width: min(460px, 100%); box-shadow: var(--shadow); margin-bottom: env(safe-area-inset-bottom); }
+.ios-title { font-weight: 900; font-size: 1.15rem; }
+.ios-name { color: var(--muted); font-size: .85rem; margin: 2px 0 8px; word-break: break-all; }

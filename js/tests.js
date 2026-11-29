@@ -10,6 +10,8 @@ import {
 } from './geometry.js';
 import { mean, sd, pearson, blandAltman, icc21, icc21CI, pearsonCI, fInv, tTwoSidedP, semMdc, agreement } from './stats.js';
 import { buildValidation, conclude } from './validation.js';
+import { parseCSV, recordsFromCSV, mergePlan, recordsFromBackupJSON, recordKey, BACKUP_FORMAT } from './backup.js';
+import { toCSV } from './export.js';
 import { buildPatients, nextPatientId } from './patients.js';
 import { COLOUR_PRESETS } from './markers.js';
 import { detectMarkers, detectMarkersAdaptive, rgbToHsv, labelComponents, traceContour, chainFeatures, sampleColor } from './markers.js';
@@ -199,6 +201,30 @@ export function runTests() {
       Math.abs(a.sessions.Pre.diffRetest + 0.6) < 1e-9 && a.sessions.Pre.retestWithin === true && Math.abs(a.change + 6.5) < 1e-9 && a.realChange === true &&
       P[1].serial === 2 && nextPatientId([{ Patient_ID: 'P009' }, { Patient_ID: 'x' }]) === 'P010',
       `#${a.serial} ${a.name}: APECS diff ${a.sessions.Pre.diffApecs}, retest ${a.sessions.Pre.diffRetest.toFixed(2)}, change ${a.change}`);
+  });
+
+  t('CSV parser: quotes, commas, escaped quotes, CRLF, BOM', () => {
+    const rows = parseCSV('﻿a,b,c\r\n1,"x, y","he said ""hi"" ok"\r\n2,,z\r\n');
+    return check(rows.length === 2 && rows[0].b === 'x, y' && rows[0].c === 'he said "hi" ok' && rows[1].b === '' && rows[1].c === 'z', JSON.stringify(rows));
+  });
+  t('Restore from an app CSV export: round trip keeps values, trial and names', () => {
+    const rec = { Patient_ID: 'P007', Patient_Name: 'Sara, K', Session: 'Pre', Side: 'Left Lateral', ASIS_X: 500.25, ASIS_Y: 900.5, PSIS_X: 700, PSIS_Y: 860, GT_X: 600, GT_Y: 1100,
+      Calibration_Deg: 1.5, Calibrated_APT_Deg: 12.34, Detection_Status: 'Manually Adjusted (ASIS,GT)', Timestamp: '2026-11-29T10:00:00+05:00', APECS_APT_Deg: 12, Trial: 2 };
+    const csv = toCSV([rec], { names: true });
+    const back = recordsFromCSV(csv)[0];
+    return check(back.Patient_ID === 'P007' && back.Patient_Name === 'Sara, K' && back.Calibrated_APT_Deg === 12.34 && back.Full.apt === 12.34 && back.Trial === 2 &&
+      back.APECS_APT_Deg === 12 && back.Detection_Status === 'Manually Adjusted (ASIS,GT)' && back.Full.markers.ASIS.x === 500.25 && recordKey(back) === recordKey(rec),
+      `${back.Patient_ID} ${back.Patient_Name} APT ${back.Calibrated_APT_Deg} trial ${back.Trial}`);
+  });
+  t('Restore skips duplicates; rejects foreign files', () => {
+    const a = { Patient_ID: 'P1', Session: 'Pre', Trial: 1, Timestamp: 't1' }, b = { Patient_ID: 'p1 ', Session: 'Pre', Trial: 1, Timestamp: 't1' }, c = { Patient_ID: 'P1', Session: 'Pre', Trial: 2, Timestamp: 't1' };
+    const plan = mergePlan([a], [b, c, c]);
+    let bad1 = false, bad2 = false;
+    try { recordsFromCSV('x,y\n1,2'); } catch { bad1 = true; }
+    try { recordsFromBackupJSON('{"format":"other","records":[]}'); } catch { bad2 = true; }
+    const ok = recordsFromBackupJSON(JSON.stringify({ format: BACKUP_FORMAT, records: [{ id: 5, Patient_ID: 'P9' }] }));
+    return check(plan.add.length === 1 && plan.skipped.length === 2 && bad1 && bad2 && ok.length === 1 && ok[0].id === undefined,
+      `add ${plan.add.length}, skipped ${plan.skipped.length}`);
   });
 
   /* ---------------- Computer vision ---------------- */

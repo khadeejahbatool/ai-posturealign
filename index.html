@@ -257,6 +257,14 @@
       <p class="muted center" id="recEmpty" hidden>No saved patients yet.</p>
       <div class="actions">
         <button class="btn block" data-goto="validation">📊 Validation &amp; reliability (APECS)</button>
+        <div class="card">
+          <h2>Move data between devices</h2>
+          <p class="small muted">Data is saved only on this device. To use it on another phone or laptop, make a backup here and restore it there.</p>
+          <button class="btn primary block" id="backupBtn">💾 Backup all data (file)</button>
+          <label class="toggle small"><input type="checkbox" id="backupImages" checked> Include annotated images (larger file)</label>
+          <button class="btn block" id="restoreBtn">📥 Restore / import data (backup file or CSV)</button>
+          <input type="file" id="restoreInput" accept=".json,.csv,application/json,text/csv,text/comma-separated-values" hidden>
+        </div>
         <button class="btn block" id="recExportAll">⬇ Export all data (CSV)</button>
         <label class="toggle small"><input type="checkbox" id="csvNames"> Include patient names in CSV exports</label>
         <button class="btn danger block" id="recClearAll">🗑 Clear all data</button>

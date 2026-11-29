@@ -5,7 +5,7 @@
  * taps "reload" (SKIP_WAITING message). No request ever leaves the device except
  * same-origin fetches of the app's own files.
  */
-const VERSION = 'v1.5.1';
+const VERSION = 'v1.6.0';
 const CACHE = `posturealign-${VERSION}`;
 const OPTIONAL_CACHE = 'posturealign-optional'; // heavy model, cached on first use
 
@@ -28,6 +28,7 @@ const PRECACHE = [
   'js/stats.js',
   'js/validation.js',
   'js/patients.js',
+  'js/backup.js',
   'js/viewer.js',
   'js/storage.js',
   'js/export.js',
