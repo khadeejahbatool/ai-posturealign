@@ -539,7 +539,7 @@ body.in-session .toast { bottom: calc(var(--nav-h) + var(--step-h) + 24px + env(
 
 /* =================== v2.2 minimal layout =================== */
 html, body { overflow-x: hidden; max-width: 100%; }
-.hero-img { max-height: 170px; width: 100%; object-fit: cover; object-position: 50% 40%; }
+.hero-img { width: 100%; height: auto; max-height: none; object-fit: contain; }
 .hero-text { padding: 12px 6px 0; }
 .hero-head { font-size: 1.4rem; }
 .tiles .tile { min-height: 110px; }
