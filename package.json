@@ -1,8 +1,8 @@
 {
-  "name": "ai-posturealign",
-  "version": "1.6.0",
+  "name": "align-ai",
+  "version": "2.0.0",
   "private": true,
-  "author": "Dr. Syeda Khadija",
+  "author": "Dr. Syeda Khadija Batool",
   "description": "AI PostureAlign – offline on-device Pelvic Tilt Analyzer (PWA). No runtime dependencies; this file only provides helper scripts.",
   "type": "module",
   "scripts": {

@@ -73,7 +73,7 @@ export const DEFAULT_SETTINGS = {
   maskThreshold: 0.5,
   maskDilatePx: 12,
   model: 'full',
-  showROI: true, showSkeleton: false, showMask: false, showGrid: false, showFemur: true,
+  showROI: false, showSkeleton: false, showMask: false, uiVersion: 2, showGrid: false, showFemur: true,
   exportROI: false, exportGrid: false,
   lastSession: 'Pre', lastSide: 'L', lastExaminer: '',
   valLoaLimit: 3, valTarget: 30, valIccMin: 0.75, csvNames: false,
@@ -82,7 +82,9 @@ export const DEFAULT_SETTINGS = {
 export function loadSettings() {
   try {
     const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-    return { ...DEFAULT_SETTINGS, ...s };
+    const merged = { ...DEFAULT_SETTINGS, ...s };
+    if ((s.uiVersion || 1) < 2) Object.assign(merged, { showROI: false, showSkeleton: false, showMask: false, uiVersion: 2 });
+    return merged;
   } catch { return { ...DEFAULT_SETTINGS }; }
 }
 

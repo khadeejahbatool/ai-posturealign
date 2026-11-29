@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" role="img" aria-label="Physiotherapy illustration: a physiotherapist checking a patient's posture">
+  <!-- Original flat illustration for Align AI (physiotherapy / posture assessment). -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E4FBF3"/>
+      <stop offset="1" stop-color="#F4FBFF"/>
+    </linearGradient>
+    <linearGradient id="ball" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF8A73"/>
+      <stop offset="1" stop-color="#F0563F"/>
+    </linearGradient>
+    <linearGradient id="scrubs" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16C79A"/>
+      <stop offset="1" stop-color="#0C9A75"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="420" rx="36" fill="url(#sky)"/>
+  <!-- soft background shapes -->
+  <circle cx="520" cy="86" r="54" fill="#FFE3D6"/>
+  <circle cx="96" cy="120" r="70" fill="#DDF2FF"/>
+  <path d="M0 300 C 140 260, 260 330, 400 300 S 600 270, 640 290 V 420 H 0 Z" fill="#D2F4E7"/>
+  <rect x="40" y="356" width="560" height="10" rx="5" fill="#BDEBD9"/>
+  <!-- window -->
+  <rect x="404" y="40" width="88" height="110" rx="12" fill="#ffffff" stroke="#CFE7F5" stroke-width="4"/>
+  <path d="M448 44 V 146 M408 95 H 488" stroke="#CFE7F5" stroke-width="4"/>
+  <!-- plant -->
+  <rect x="560" y="300" width="40" height="56" rx="8" fill="#FFB020"/>
+  <path d="M580 300 C 560 270, 548 250, 552 226 M580 300 C 584 262, 600 246, 614 238 M580 300 C 580 268, 576 244, 584 220" stroke="#0C9A75" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <ellipse cx="552" cy="226" rx="10" ry="18" fill="#16C79A" transform="rotate(-20 552 226)"/>
+  <ellipse cx="614" cy="238" rx="10" ry="18" fill="#16C79A" transform="rotate(40 614 238)"/>
+  <ellipse cx="584" cy="220" rx="10" ry="20" fill="#16C79A"/>
+  <!-- exercise ball -->
+  <circle cx="96" cy="318" r="44" fill="url(#ball)"/>
+  <path d="M60 300 C 80 290, 112 290, 134 306" stroke="#fff" stroke-opacity=".5" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <!-- dumbbell -->
+  <rect x="150" y="346" width="46" height="8" rx="4" fill="#5B6B82"/>
+  <rect x="142" y="336" width="14" height="28" rx="5" fill="#7C5CFF"/>
+  <rect x="190" y="336" width="14" height="28" rx="5" fill="#7C5CFF"/>
+
+  <!-- ===== patient (side view, standing) ===== -->
+  <!-- plumb / alignment line -->
+  <path d="M300 70 V 356" stroke="#3D8BFD" stroke-width="3" stroke-dasharray="9 8" stroke-linecap="round"/>
+  <!-- legs -->
+  <path d="M296 250 C 292 290, 290 320, 292 352" stroke="#2F3B52" stroke-width="22" stroke-linecap="round" fill="none"/>
+  <path d="M312 250 C 316 290, 316 320, 314 352" stroke="#3E4C66" stroke-width="22" stroke-linecap="round" fill="none"/>
+  <path d="M282 356 H 306" stroke="#2F3B52" stroke-width="12" stroke-linecap="round"/>
+  <path d="M304 356 H 328" stroke="#3E4C66" stroke-width="12" stroke-linecap="round"/>
+  <!-- torso (top) -->
+  <path d="M282 140 C 270 170, 272 214, 284 254 L 324 254 C 332 214, 330 170, 318 140 Z" fill="#7C5CFF"/>
+  <!-- pelvis band -->
+  <path d="M280 236 L 328 230 L 330 258 L 282 262 Z" fill="#2F3B52"/>
+  <!-- head & neck -->
+  <rect x="292" y="112" width="16" height="30" rx="8" fill="#F2B58F"/>
+  <circle cx="302" cy="98" r="26" fill="#F2B58F"/>
+  <path d="M276 96 C 276 70, 316 64, 328 86 C 322 84, 314 86, 310 92 C 300 86, 290 90, 284 104 Z" fill="#3A2A2A"/>
+  <circle cx="318" cy="98" r="2.6" fill="#3A2A2A"/>
+  <!-- arm (crossed in front) -->
+  <path d="M300 150 C 318 170, 332 186, 330 200" stroke="#6B4EEB" stroke-width="16" stroke-linecap="round" fill="none"/>
+  <circle cx="330" cy="203" r="9" fill="#F2B58F"/>
+  <!-- markers + APT line on the pelvis -->
+  <path d="M334 250 L 278 238" stroke="#FF6B57" stroke-width="5" stroke-linecap="round"/>
+  <path d="M334 250 H 268" stroke="#ffffff" stroke-width="3" stroke-dasharray="6 5"/>
+  <circle cx="334" cy="250" r="8" fill="#22D3A0" stroke="#ffffff" stroke-width="3"/>
+  <circle cx="278" cy="238" r="8" fill="#22D3A0" stroke="#ffffff" stroke-width="3"/>
+  <circle cx="306" cy="276" r="8" fill="#22D3A0" stroke="#ffffff" stroke-width="3"/>
+
+  <!-- ===== physiotherapist with tablet ===== -->
+  <path d="M432 250 C 428 292, 426 322, 428 352" stroke="#1F2A3D" stroke-width="22" stroke-linecap="round" fill="none"/>
+  <path d="M452 250 C 456 292, 456 322, 454 352" stroke="#28354B" stroke-width="22" stroke-linecap="round" fill="none"/>
+  <path d="M418 356 H 442" stroke="#1F2A3D" stroke-width="12" stroke-linecap="round"/>
+  <path d="M444 356 H 468" stroke="#28354B" stroke-width="12" stroke-linecap="round"/>
+  <path d="M414 146 C 404 180, 406 222, 418 262 L 466 262 C 476 222, 474 180, 464 146 Z" fill="url(#scrubs)"/>
+  <path d="M428 146 L 440 172 L 452 146" stroke="#ffffff" stroke-width="4" fill="none" stroke-linejoin="round"/>
+  <rect x="432" y="118" width="16" height="30" rx="8" fill="#C98A64"/>
+  <circle cx="440" cy="104" r="26" fill="#C98A64"/>
+  <path d="M412 104 C 408 72, 456 62, 468 90 C 470 104, 466 116, 462 124 C 462 104, 452 92, 436 92 C 426 92, 418 98, 414 116 Z" fill="#2B1D1D"/>
+  <circle cx="424" cy="104" r="2.6" fill="#2B1D1D"/>
+  <!-- stethoscope -->
+  <path d="M424 150 C 420 184, 446 196, 452 176" stroke="#E8F7F1" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <circle cx="452" cy="174" r="5" fill="#E8F7F1"/>
+  <!-- arms holding tablet -->
+  <path d="M418 160 C 398 190, 392 206, 384 214" stroke="#0C9A75" stroke-width="15" stroke-linecap="round" fill="none"/>
+  <rect x="352" y="186" width="46" height="62" rx="8" fill="#101827" transform="rotate(-8 375 217)"/>
+  <rect x="358" y="193" width="34" height="46" rx="4" fill="#E6F8F1" transform="rotate(-8 375 217)"/>
+  <path d="M362 230 L 386 222" stroke="#FF6B57" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M366 212 L 380 207" stroke="#16C79A" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="386" cy="212" r="7" fill="#C98A64"/>
+  <!-- sparkles -->
+  <path d="M220 70 l6 14 14 6 -14 6 -6 14 -6 -14 -14 -6 14 -6 z" fill="#FFB020"/>
+  <path d="M540 180 l4 9 9 4 -9 4 -4 9 -4 -9 -9 -4 9 -4 z" fill="#3D8BFD"/>
+  <path d="M180 200 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3 z" fill="#16C79A"/>
+</svg>

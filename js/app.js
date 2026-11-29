@@ -95,28 +95,92 @@ const confirmDlg = (msg, yes = 'Yes', cls = 'primary') =>
 let current = 'patient';
 /** Photos whose long side is below this are treated as low resolution. */
 const LOW_RES_PX = 2000;
-const SCREENS = ['patient', 'capture', 'review', 'calibrate', 'results', 'records', 'profile', 'validation', 'settings', 'protocol'];
+const SCREENS = ['home', 'patient', 'capture', 'review', 'calibrate', 'results', 'records', 'profile', 'validation', 'settings', 'protocol'];
+const SESSION_STEPS = ['patient', 'capture', 'review', 'calibrate', 'results'];
+const APP_TAB = { home: 'home', records: 'records', profile: 'records', validation: 'validation', settings: 'settings' };
+let prevScreen = 'home';
 
 function go(name) {
   if (!SCREENS.includes(name)) return;
   if (['capture'].includes(name) && !state.patient) { toast('Enter the patient name and ID first.'); name = 'patient'; }
   if (['review', 'calibrate', 'results'].includes(name) && !state.markers) {
-    toast(state.patient ? 'Capture or upload a photo first.' : 'Enter the Patient ID first.');
+    toast(state.patient ? 'Take or choose a photo first.' : 'Start a new session first.');
     name = state.patient ? 'capture' : 'patient';
   }
   if (current === 'capture' && name !== 'capture') closeCamera();
+  closeSheet();
+  if (name !== current && current !== 'protocol') prevScreen = current;
   current = name;
   for (const s of SCREENS) $('#screen-' + s).hidden = s !== name;
-  $$('.bottomnav button').forEach(b => b.classList.toggle('active', b.dataset.goto === (name === 'profile' ? 'records' : name)));
+  $('#pageTitle').textContent = $('#screen-' + name).dataset.title || 'Align AI';
+  $('#topBack').hidden = !['profile', 'protocol'].includes(name);
+  const inSession = SESSION_STEPS.includes(name);
+  document.body.classList.toggle('in-session', inSession);
+  $('#stepbar').hidden = !inSession;
+  const stepIdx = SESSION_STEPS.indexOf(name);
+  $$('.stepbar button').forEach((b, i) => { b.classList.toggle('active', i === stepIdx); b.classList.toggle('done', stepIdx > i); });
+  $$('.appnav button').forEach(b => b.classList.toggle('active', b.dataset.goto === APP_TAB[name]));
   updateNav();
   window.scrollTo(0, 0);
-  const enter = { patient: enterPatient, review: enterReview, calibrate: enterCalibrate, results: enterResults, records: renderRecords, profile: renderProfile, validation: renderValidation, settings: enterSettings, capture: enterCapture };
+  const enter = { home: enterHome, patient: enterPatient, review: enterReview, calibrate: enterCalibrate, results: enterResults, records: renderRecords, profile: renderProfile, validation: renderValidation, settings: enterSettings, capture: enterCapture };
   if (enter[name]) enter[name]();
+}
+
+/* ---------- bottom sheet (Save / Share / Tools) ---------- */
+function closeSheet() { const w = $('#sheet'); if (w) w.hidden = true; }
+/**
+ * items: { icon, tone, label, sub, onClick } or { toggle: true, label, checked, onChange }
+ */
+function openSheet(title, items) {
+  $('#sheetTitle').textContent = title;
+  const body = $('#sheetBody');
+  body.innerHTML = '';
+  for (const it of items) {
+    if (it.toggle) {
+      const l = document.createElement('label');
+      l.className = 'toggle-row';
+      l.innerHTML = `<span>${esc(it.label)}</span><input type="checkbox" class="switch">`;
+      const cb = l.querySelector('input'); cb.checked = !!it.checked;
+      cb.addEventListener('change', () => it.onChange(cb.checked));
+      body.appendChild(l);
+      continue;
+    }
+    const b = document.createElement('button');
+    b.className = 'link-row';
+    b.innerHTML = `<span class="lr-ic ${it.tone || 'mint'}"><svg><use href="#i-${it.icon}"/></svg></span><span class="lr-text"><b>${esc(it.label)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span><svg class="lr-chev"><use href="#i-chev"/></svg>`;
+    b.addEventListener('click', async () => { if (!it.keepOpen) closeSheet(); await it.onClick(); });
+    body.appendChild(b);
+  }
+  $('#sheet').hidden = false;
+}
+
+/* ---------- home ---------- */
+async function enterHome() {
+  let all = [];
+  try { all = await store.listRecords(); } catch { /* storage unavailable */ }
+  const pts = buildPatients(all);
+  $('#homePatients').textContent = pts.length;
+  $('#homeAnalyses').textContent = all.length;
+  const v = buildValidation(all, { loaLimit: settings.valLoaLimit, target: settings.valTarget, iccMin: settings.valIccMin });
+  const vd = v.pairs[0].verdict;
+  const st = $('#homeValidityStatus');
+  st.textContent = vd.title; st.className = 'tile-status ' + vd.light;
+  updateNavLight(v);
+  const h = new Date().getHours();
+  $('#homeHello').textContent = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
+function startNewSession() {
+  resetAnalysis();
+  state.patient = null;
+  $('#pId').value = ''; $('#pName').value = ''; $('#pNotes').value = '';
+  $('#patientForm').trial.value = '1';
+  go('patient');
 }
 
 function updateNav() {
   const has = !!state.markers;
-  $$('.bottomnav button').forEach(b => {
+  $$('.stepbar button').forEach(b => {
     const g = b.dataset.goto;
     b.disabled = (['review', 'calibrate', 'results'].includes(g) && !has) || (g === 'capture' && !state.patient);
   });
@@ -468,7 +532,24 @@ async function discardAnalysis() {
   go('capture');
 }
 
+function openToolsSheet() {
+  openSheet('Tools', [
+    { icon: 'refresh', tone: 'mint', label: 'Detect stickers again', sub: 'Replaces your corrections', onClick: () => $('#rerunBtn').click() },
+    { icon: 'target', tone: 'coral', label: 'Tune sticker colour', sub: 'Tap a sticker on the photo', onClick: () => $('#sampleBtn').click() },
+    { toggle: true, label: 'Pelvic area box', checked: settings.showROI, onChange: v => { $('#tROI').checked = v; $('#tROI').onchange(); } },
+    { toggle: true, label: 'Body points', checked: settings.showSkeleton, onChange: v => { $('#tSkel').checked = v; $('#tSkel').onchange(); } },
+    { toggle: true, label: 'Body outline', checked: settings.showMask, onChange: v => { $('#tMask').checked = v; $('#tMask').onchange(); } },
+  ]);
+}
+
+function showAnalysisDetails() {
+  renderAIPanel();
+  dialog(`<h2>Analysis details</h2>${$('#aiPanelBody').innerHTML}`);
+}
+
 function initReview() {
+  $('#toolsBtn').onclick = openToolsSheet;
+  $('#aiInfoBtn').onclick = showAnalysisDetails;
   $('#discardBtn').onclick = discardAnalysis;
   $('#discardResultBtn').onclick = discardAnalysis;
   reviewViewer = new Viewer($('#reviewCanvas'), {
@@ -629,8 +710,8 @@ function updateReviewInfo(dragging) {
     const low = conf !== null && conf < 0.6;
     return `<div class="chip ${low ? 'low' : ''}" style="border-color:${COLORS[r]}">
       <div class="c-name" style="color:${COLORS[r]}">${r}</div>
-      <div class="c-conf">${conf !== null ? `AI ${Math.round(conf * 100)}%` : '—'}</div>
-      <div class="c-status">${esc(st)}</div></div>`;
+      <div class="c-conf">${conf !== null ? `${Math.round(conf * 100)}%` : '—'}</div>
+      <div class="c-status">${esc({ 'Auto-Detected': 'Auto', 'Manually Adjusted': 'Adjusted', 'Manual (estimated)': 'Please check', Manual: 'Manual' }[st] || st)}</div></div>`;
   }).join('');
   const ws = [...state.warnings];
   if (res && implausibleText(res.apt)) ws.unshift({ err: true, msg: implausibleText(res.apt) });
@@ -654,7 +735,7 @@ function drawReviewOverlay(ctx, v, { inLoupe }) {
     ctx.save(); ctx.setLineDash([px(8), px(6)]); ctx.strokeStyle = '#fab005'; ctx.lineWidth = px(2);
     ctx.strokeRect(r.x, r.y, r.w, r.h);
     ctx.setLineDash([]);
-    if (!inLoupe) { ctx.fillStyle = '#fab005'; ctx.font = `600 ${px(12)}px system-ui`; ctx.fillText('AI pelvic ROI', r.x + px(4), r.y - px(5)); }
+    if (!inLoupe) { ctx.fillStyle = '#fab005'; ctx.font = `600 ${px(12)}px system-ui`; ctx.fillText('Pelvic area', r.x + px(4), r.y - px(5)); }
     // candidate blobs (transparency): valid = white, rejected = grey
     if (state.detection) {
       for (const c of state.detection.candidates) {
@@ -679,7 +760,7 @@ function drawReviewOverlay(ctx, v, { inLoupe }) {
     const h = p.roiInfo.hip, s = px(7);
     ctx.save(); ctx.fillStyle = '#ff3bd4'; ctx.strokeStyle = '#fff'; ctx.lineWidth = px(1.5);
     ctx.beginPath(); ctx.moveTo(h.x, h.y - s); ctx.lineTo(h.x + s, h.y); ctx.lineTo(h.x, h.y + s); ctx.lineTo(h.x - s, h.y); ctx.closePath(); ctx.fill(); ctx.stroke();
-    if (!inLoupe) { ctx.fillStyle = '#ff3bd4'; ctx.font = `600 ${px(11)}px system-ui`; ctx.fillText('AI hip', h.x + s + px(3), h.y + px(4)); }
+    if (!inLoupe) { ctx.fillStyle = '#ff3bd4'; ctx.font = `600 ${px(11)}px system-ui`; ctx.fillText('Hip', h.x + s + px(3), h.y + px(4)); }
     ctx.restore();
   }
   drawMarkerLines(ctx, px);
@@ -895,7 +976,14 @@ async function enterResults() {
   const res = currentResults();
   if (!res) return;
   $('#rApt').textContent = `${fmt2(res.apt)}°`;
-  $('#rInterp').textContent = res.interpretation + `  ·  APECS-comparable: ${res.aptInteger}°`;
+  const p = state.patient;
+  $('#rName').textContent = p.name || p.id;
+  $('#rSub').textContent = `${p.id} · ${p.session} · Trial ${p.trial || 1} · ${p.side === 'R' ? 'Right' : 'Left'} lateral`;
+  drawGauge(res.apt);
+  const kind = res.apt > 0.005 ? ['ant', 'Anterior tilt'] : res.apt < -0.005 ? ['post', 'Posterior tilt'] : ['neu', 'Neutral'];
+  $('#rInterp').innerHTML = `<span class="pill ${kind[0]}">${kind[1]}</span>`;
+  const st = detectionStatus();
+  $('#rStatusShort').textContent = st.startsWith('Auto') ? 'Auto' : st.startsWith('Manually') ? 'Adjusted' : 'Manual';
   $('#rImplausible').textContent = implausibleText(res.apt);
   $('#rImplausible').hidden = !implausibleText(res.apt);
   $('#rRaw').textContent = `${fmt2(res.rawAPT)}°`;
@@ -908,7 +996,7 @@ async function enterResults() {
   $('#saveBtn').textContent = state.savedId ? '✓ Saved to patient profile' : '💾 Save record';
   $('#retestBtn').hidden = state.patient.trial === 2;
   autoSave();
-  $('#shareBtn').hidden = !ex.canShareFiles();
+
   const img = $('#rPreview');
   img.removeAttribute('src');
   await frame();
@@ -1038,7 +1126,81 @@ async function pdfForRecord(rec, jpegBlob, w, h, withValidation) {
   return ex.buildReportPDF(rec, url, w || c.width, h || c.height, v);
 }
 
+/** Semicircular gauge: −20° … +40°, posterior (blue) | anterior (green → coral). */
+function drawGauge(apt) {
+  const min = -20, max = 40, cx = 120, cy = 122, R = 96;
+  const ang = v => Math.PI * (1 - (Math.max(min, Math.min(max, v)) - min) / (max - min));
+  const pt = (v, rr = R) => [cx + rr * Math.cos(ang(v)), cy - rr * Math.sin(ang(v))];
+  const arc = (a, b) => { const [x1, y1] = pt(a), [x2, y2] = pt(b); return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${R} ${R} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`; };
+  const v = Number.isFinite(apt) ? apt : 0;
+  const [nx, ny] = pt(v);
+  const tick = t => { const [x1, y1] = pt(t, R - 22), [x2, y2] = pt(t, R + 12); return `<path d="M${x1} ${y1} L${x2} ${y2}" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/>`; };
+  const lab = (t, txt, below) => { const [x, y] = below ? [pt(t)[0], cy + 22] : pt(t, R - 30); return `<text x="${x.toFixed(1)}" y="${(below ? y : y + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor" fill-opacity=".45">${txt}</text>`; };
+  $('#rGauge').innerHTML = `
+    <defs><linearGradient id="gAnt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#12b886"/><stop offset=".55" stop-color="#f5a524"/><stop offset="1" stop-color="#ff6b57"/></linearGradient></defs>
+    <path d="${arc(min, max)}" stroke="currentColor" stroke-opacity=".08" stroke-width="20" fill="none" stroke-linecap="round"/>
+    <path d="${arc(min, 0)}" stroke="#3d8bfd" stroke-width="20" fill="none" stroke-linecap="round"/>
+    <path d="${arc(0, max)}" stroke="url(#gAnt)" stroke-width="20" fill="none" stroke-linecap="round"/>
+    ${tick(0)}${lab(min, min + '°', true)}${lab(0, '0°')}${lab(max, '+' + max + '°', true)}
+    <circle cx="${nx.toFixed(1)}" cy="${ny.toFixed(1)}" r="13" fill="#fff" stroke="#101418" stroke-width="4"/>
+  `;
+}
+
+const EXPORTS = {
+  jpg: { icon: 'image', tone: 'sky', label: 'Marked photo (JPG)', sub: 'Full resolution' },
+  png: { icon: 'image', tone: 'purple', label: 'Marked photo (PNG)', sub: 'Lossless' },
+  pdf: { icon: 'file', tone: 'coral', label: 'PDF report', sub: '1 page' },
+  pdfval: { icon: 'file', tone: 'coral', label: 'PDF report + validity summary', sub: 'Report with study statistics' },
+  csv: { icon: 'table', tone: 'mint', label: 'CSV – this patient', sub: 'All photos of this patient' },
+  allcsv: { icon: 'table', tone: 'mint', label: 'CSV – all patients', sub: 'For SPSS / Excel' },
+};
+
+/** Build an export file → { blob, name }. */
+async function buildExport(kind) {
+  const rec = buildRecord();
+  if (kind === 'jpg') return { blob: await annotatedBlob('jpg'), name: ex.fileName(rec, 'jpg') };
+  if (kind === 'png') { toast('Preparing PNG…'); return { blob: await annotatedBlob('png'), name: ex.fileName(rec, 'png') }; }
+  if (kind === 'pdf' || kind === 'pdfval') { toast('Preparing PDF…'); return { blob: await pdfForRecord(rec, await annotatedBlob('jpg'), 0, 0, kind === 'pdfval'), name: ex.fileName(rec, 'pdf') }; }
+  if (kind === 'csv') {
+    const saved = (await store.listRecords()).filter(r => r.Patient_ID === rec.Patient_ID);
+    const rows = state.savedId ? saved : [...saved, rec];
+    rows.sort((a, b) => a.Timestamp.localeCompare(b.Timestamp));
+    return { blob: ex.csvBlob(rows, { names: settings.csvNames }), name: ex.fileName(rec, 'csv') };
+  }
+  const all = (await store.listRecords()).sort((a, b) => a.Timestamp.localeCompare(b.Timestamp));
+  return { blob: ex.csvBlob(all, { names: settings.csvNames }), name: `AllPatients_${ex.stamp()}.csv` };
+}
+
+function openExportSheet(mode) {
+  openSheet(mode === 'share' ? 'Share' : 'Save', Object.entries(EXPORTS).map(([kind, e]) => ({
+    ...e,
+    onClick: async () => {
+      const { blob, name } = await buildExport(kind);
+      if (mode === 'share') {
+        try { if (await ex.shareBlob(blob, name, name)) return; } catch (err) { if (err && err.name === 'AbortError') return; }
+      }
+      ex.downloadBlob(blob, name);
+    },
+  })));
+}
+
+function showResultDetails() {
+  const res = currentResults();
+  if (!res) return;
+  dialog(`<h2>Result details</h2><table class="kv">
+    <tr><td>Pelvic tilt (calibrated)</td><td><b>${fmt2(res.apt)}°</b></td></tr>
+    <tr><td>APECS-comparable (whole degrees)</td><td>${res.aptInteger}°</td></tr>
+    <tr><td>Raw angle / correction</td><td>${fmt2(res.rawAPT)}° / ${fmt2(state.cal.deg)}°</td></tr>
+    <tr><td>Thigh angle</td><td>${Number.isFinite(res.femurIncl) ? fmt2(res.femurIncl) + '°' : '—'}</td></tr>
+    <tr><td>Markers</td><td>${esc(detectionStatus())}</td></tr>
+  </table>
+  <table class="tbl kv" style="margin-top:10px">${$('#rMarkers').innerHTML}</table>`);
+}
+
 function initResults() {
+  $('#saveMenuBtn').onclick = () => openExportSheet('save');
+  $('#shareMenuBtn').onclick = () => openExportSheet('share');
+  $('#resultInfoBtn').onclick = showResultDetails;
   $('#saveBtn').onclick = saveCurrent;
   $('#dlJpg').onclick = async () => ex.downloadBlob(await annotatedBlob('jpg'), ex.fileName(buildRecord(), 'jpg'));
   $('#dlPng').onclick = async () => { toast('Encoding PNG…'); ex.downloadBlob(await annotatedBlob('png'), ex.fileName(buildRecord(), 'png')); };
@@ -1077,17 +1239,14 @@ function initResults() {
     resetAnalysis();
     state.patient = p;
     $('#patientForm').trial.value = '2';
-    toast('Trial 2 (retest): re-position the patient, then capture again.', 4000);
+    toast('Trial 2: re-position the patient, then take the photo again.', 4000);
     go('capture');
   };
   $('#newPatientBtn').onclick = async () => {
     if (!state.savedId && !(await confirmDlg('This analysis is not saved. Start a new one anyway?', 'Discard'))) return;
     const keep = state.patient;
-    resetAnalysis();
-    state.patient = null;
-    $('#pId').value = ''; $('#pName').value = ''; $('#pNotes').value = '';
+    startNewSession();
     if (keep) { $('#patientForm').session.value = keep.session; $('#patientForm').side.value = keep.side; }
-    go('patient');
   };
   $('#rApecs').addEventListener('input', () => {
     clearTimeout(apecsTimer);
@@ -1172,17 +1331,15 @@ async function renderRecords() {
   const vv = buildValidation(all, { loaLimit: settings.valLoaLimit, target: settings.valTarget, iccMin: settings.valIccMin });
   const vs = vv.pairs[0].stats;
   updateNavLight(vv);
-  $('#valMini').innerHTML = `<div class="row" style="justify-content:space-between;margin:0"><b>📊 Validity (AI app vs APECS)</b><button class="btn small" id="valMiniBtn">Open</button></div>
-    ${lightBadge(vv.pairs[0].verdict, true)}
-    <div class="progress-n"><div style="width:${Math.min(100, (100 * vs.n) / vv.target)}%"></div></div>
-    <div class="small">${esc(validityLine(vv))}</div>`;
+  $('#valMini').innerHTML = `<button class="link-row" id="valMiniBtn"><span class="lr-ic purple"><svg><use href="#i-check"/></svg></span>
+    <span class="lr-text"><b>Validity · ${esc(vv.pairs[0].verdict.title)}</b><small>${vs.n} of ${vv.target} patients with APECS</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>`;
   $('#valMiniBtn').onclick = () => go('validation');
-  const withApecs = patients.filter(p => p.flags.apecsAny).length, withRetest = patients.filter(p => p.flags.retest).length;
-  $('#recSummary').textContent = `${patients.length} patient(s) · ${all.length} analyses · APECS entered for ${withApecs} · retest for ${withRetest}`;
+  const withApecs = patients.filter(p => p.flags.apecsAny).length, withRetest = patients.filter(p => p.flags.retest).length; void withApecs;
+  $('#recSummary').textContent = `${patients.length} patients · ${all.length} photos · APECS ${withApecs} · Trial 2 ${withRetest}`;
   $('#csvNames').checked = !!settings.csvNames;
   const est = await store.storageEstimate();
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;
-  $('#storageInfo').textContent = `Stored on this device only${est ? ` · ${(est.usage / 1048576).toFixed(1)} MB used` : ''} · persistent storage: ${persisted ? 'granted ✓' : 'not granted'}. Export the CSV regularly as a backup.`;
+  $('#storageInfo').textContent = `Saved on this device${est ? ` · ${(est.usage / 1048576).toFixed(1)} MB` : ''}${persisted ? ' · protected' : ''}`;
 }
 
 /* ---------------- patient profile ---------------- */
@@ -1204,8 +1361,8 @@ async function renderProfile() {
       <div><div class="prof-name">${esc(p.name || '(no name)')}</div>
       <div class="pat-sub">Patient ID ${esc(p.id)} · ${esc(p.side || '')} · first seen ${new Date(p.first).toLocaleDateString()}</div></div></div>
     <div class="row wrap">
-      <button class="btn small" id="pfRename">✎ Edit name</button>
-      <button class="btn small primary" id="pfNew">📷 New analysis for this patient</button>
+      <button class="btn small soft" id="pfRename">Edit name</button>
+      <button class="btn small primary" id="pfNew"><svg class="ic"><use href="#i-plus"/></svg> New photo</button>
     </div>`;
   for (const sName of ['Pre', 'Post']) {
     const x = p.sessions[sName];
@@ -1215,21 +1372,21 @@ async function renderProfile() {
     }
     html += `<div class="card sess-card"><h2>${sName} <span class="pat-sub">${x.t1 ? new Date(x.t1.Timestamp).toLocaleString() : ''}</span></h2>
       <div class="cmp">
-        <div><div class="l">AI app APT</div><div class="v">${Number.isFinite(x.app) ? fmt2(x.app) + '°' : '—'}</div></div>
+        <div><div class="l">App APT</div><div class="v">${Number.isFinite(x.app) ? fmt2(x.app) + '°' : '—'}</div></div>
         <div><div class="l">APECS</div><div class="v">${Number.isFinite(x.apecs) ? fmt2(x.apecs) + '°' : '—'}</div></div>
         <div><div class="l">App − APECS</div><div class="v">${Number.isFinite(x.diffApecs) ? sign(x.diffApecs) + '°' : '—'}</div></div>
       </div>
       ${x.t1 ? `<label class="inline small">APECS value (°) <input type="number" step="0.01" inputmode="decimal" class="pf-apecs" data-id="${x.t1.id}" value="${Number.isFinite(x.apecs) ? x.t1.APECS_APT_Deg : ''}"></label>` : ''}
       <p class="small">${okTxt(x.apecsWithin, `agreement within ±${fmt2(lim)}°`, `difference larger than ±${fmt2(lim)}°`)}</p>
       <table class="kv">
-        <tr><td>Retest (Trial 2) APT</td><td>${Number.isFinite(x.retest) ? `${fmt2(x.retest)}° (difference ${sign(x.diffRetest)}°) ${okTxt(x.retestWithin, 'within MDC95', 'larger than MDC95')}` : '<span class="muted">not done</span>'}</td></tr>
+        <tr><td>Trial 2</td><td>${Number.isFinite(x.retest) ? `${fmt2(x.retest)}° (difference ${sign(x.diffRetest)}°) ${okTxt(x.retestWithin, 'within MDC95', 'larger than MDC95')}` : '<span class="muted">not done</span>'}</td></tr>
         <tr><td>Detection</td><td>${x.t1 ? esc(x.t1.Detection_Status) : '—'}</td></tr>
-        <tr><td>AI confidence ASIS / PSIS / GT</td><td>${x.t1 ? ['ASIS', 'PSIS', 'GT'].map(k => Number.isFinite(num(x.t1[k + '_Conf'])) ? Math.round(100 * num(x.t1[k + '_Conf'])) + '%' : '—').join(' / ') : '—'}</td></tr>
+        <tr><td>Confidence ASIS / PSIS / GT</td><td>${x.t1 ? ['ASIS', 'PSIS', 'GT'].map(k => Number.isFinite(num(x.t1[k + '_Conf'])) ? Math.round(100 * num(x.t1[k + '_Conf'])) + '%' : '—').join(' / ') : '—'}</td></tr>
         <tr><td>Calibration</td><td>${x.t1 ? `${fmt2(num(x.t1.Calibration_Deg))}° (${esc(x.t1.CalibrationMethod || '')})` : '—'}</td></tr>
         ${x.olderAnalyses > 0 ? `<tr><td>Earlier analyses</td><td>${x.olderAnalyses} (see "All analyses")</td></tr>` : ''}
       </table>
       <div class="thumbs" data-sess="${sName}"></div>
-      ${!x.t2 && x.t1 ? `<button class="btn small block pf-retest" data-sess="${sName}">🔁 Retest (Trial 2) for ${sName}</button>` : ''}
+      ${!x.t2 && x.t1 ? `<button class="btn small soft block pf-retest" data-sess="${sName}">Take Trial 2 (${sName})</button>` : ''}
     </div>`;
   }
   if (p.sessions.Pre && p.sessions.Post) {
@@ -1238,13 +1395,13 @@ async function renderProfile() {
       <tr><td>APECS</td><td>${Number.isFinite(p.changeApecs) ? sign(p.changeApecs) + '°' : '—'}</td></tr></table></div>`;
   }
   const sa = study.pairs[0].stats, sr = study.reliability.stats;
-  html += `<div class="card small"><h2>Study validity so far</h2><table class="kv">
-      <tr><td>App vs APECS (all patients)</td><td>${sa.n >= 3 ? `ICC ${fmt2(sa.icc)} (95% CI ${fmt2(sa.iccLo)}–${fmt2(sa.iccHi)}), ${esc(sa.iccLabel)}; LoA ${fmt2(sa.loaLow)}° to ${fmt2(sa.loaHigh)}°; n = ${sa.n}` : `n = ${sa.n} (need ≥ 3)`}</td></tr>
+  html += `<div class="card small"><h2>Study validity</h2><table class="kv">
+      <tr><td>App vs APECS</td><td>${sa.n >= 3 ? `ICC ${fmt2(sa.icc)} (95% CI ${fmt2(sa.iccLo)}–${fmt2(sa.iccHi)}), ${esc(sa.iccLabel)}; LoA ${fmt2(sa.loaLow)}° to ${fmt2(sa.loaHigh)}°; n = ${sa.n}` : `n = ${sa.n} (need ≥ 3)`}</td></tr>
       <tr><td>Test–retest</td><td>${sr.n >= 3 ? `ICC ${fmt2(sr.icc)}, SEM ${fmt2(sr.sem)}°, MDC95 ${fmt2(sr.mdc95)}°; n = ${sr.n}` : `n = ${sr.n} (need ≥ 3)`}</td></tr></table>
-      <button class="btn small" data-goto="validation">📊 Full validation report</button></div>
+      <button class="btn small soft" data-goto="validation">Open validity</button></div>
     <div class="actions grid2">
-      <button class="btn" id="pfCsv">⬇ This patient's CSV</button>
-      <button class="btn danger" id="pfDelete">🗑 Delete patient</button>
+      <button class="btn soft" id="pfCsv">Patient CSV</button>
+      <button class="btn soft danger" id="pfDelete">Delete patient</button>
     </div>`;
   body.innerHTML = html;
 
@@ -1420,7 +1577,7 @@ function lightBadge(verdict, small = false) {
 
 /** Colour dot on the bottom-bar Validity button. */
 function updateNavLight(v) {
-  const b = document.querySelector('.bottomnav [data-goto="validation"]');
+  const b = document.querySelector('.appnav [data-goto="validation"]');
   if (b) b.dataset.light = v.pairs[0].verdict.light;
 }
 
@@ -1428,28 +1585,32 @@ function statCard(p, loaLimit) {
   const s = p.stats;
   const card = document.createElement('div');
   card.className = 'card val-card';
-  const pct = Math.min(100, (100 * s.n) / settings.valTarget); // display only — no upper limit on n
   const need = '<span class="muted">needs ≥ 3 patients</span>';
   const full = s.n >= 3;
   const deg = v => (Number.isFinite(v) ? fmt2(v) + '°' : '—');
-  let html = `<h2>${esc(p.label)}</h2>
-    <div class="progress-n"><div style="width:${pct}%"></div></div>
-    <p class="small muted">${esc(p.stage.text)}</p>`;
-  html += lightBadge(p.verdict);
-  html += `<table class="kv">
-      <tr><td>n (paired patients)</td><td><b>${s.n}</b></td></tr>
-      <tr><td>Mean difference (${esc(p.nA)} − ${esc(p.nB)})</td><td>${deg(s.bias)}</td></tr>
+  card.innerHTML = `<div class="val-head"><h2>${esc(p.label)}</h2>
+      <button class="icon-btn soft" data-more aria-label="Details"><svg><use href="#i-info"/></svg></button></div>
+    ${lightBadge(p.verdict, true)}
+    <div class="val-key">
+      <div><small>Patients</small><b>${s.n}</b></div>
+      <div><small>ICC</small><b>${full ? fmt2(s.icc) : '—'}</b></div>
+      <div><small>Mean diff.</small><b>${deg(s.bias)}</b></div>
+    </div>
+    <div class="val-more" hidden>
+      <p class="small muted">${esc(p.stage.text)}</p>
+      <table class="kv">
       <tr><td>Mean absolute difference</td><td>${deg(s.meanAbsDiff)}${Number.isFinite(s.maxAbsDiff) ? ` (max ${fmt2(s.maxAbsDiff)}°)` : ''}</td></tr>
-      <tr><td>Within ±${fmt2(loaLimit)}°</td><td>${s.n ? `<b>${s.withinN} of ${s.n}</b> (${fmt2(s.withinPct)}%)` : '—'}</td></tr>
-      <tr><td>ICC(2,1) absolute agreement</td><td>${full ? `<b>${fmt2(s.icc)}</b> (95% CI ${fmt2(s.iccLo)} – ${fmt2(s.iccHi)}) · ${esc(s.iccLabel)}` : need}</td></tr>
-      <tr><td>95% limits of agreement</td><td>${full ? `${fmt2(s.loaLow)}° to ${fmt2(s.loaHigh)}° ${p.verdict.within ? '✓ within' : '✗ outside'} ±${fmt2(loaLimit)}°` : need}</td></tr>
-      <tr><td>Pearson r</td><td>${full ? `${fmt2(s.r)}${Number.isFinite(s.rLo) ? ` (95% CI ${fmt2(s.rLo)} – ${fmt2(s.rHi)}), p ${pFmt(s.rP)}` : ''}` : need}</td></tr>
+      <tr><td>Within ±${fmt2(loaLimit)}°</td><td>${s.n ? `${s.withinN} of ${s.n} (${fmt2(s.withinPct)}%)` : '—'}</td></tr>
+      <tr><td>ICC(2,1) 95% CI</td><td>${full ? `${fmt2(s.iccLo)} – ${fmt2(s.iccHi)} · ${esc(s.iccLabel)}` : need}</td></tr>
+      <tr><td>95% limits of agreement</td><td>${full ? `${fmt2(s.loaLow)}° to ${fmt2(s.loaHigh)}°` : need}</td></tr>
+      <tr><td>Pearson r</td><td>${full ? `${fmt2(s.r)}${Number.isFinite(s.rLo) ? ` (${fmt2(s.rLo)} – ${fmt2(s.rHi)}), p ${pFmt(s.rP)}` : ''}` : need}</td></tr>
       <tr><td>SEM / MDC95</td><td>${full ? `${fmt2(s.sem)}° / ${fmt2(s.mdc95)}°` : need}</td></tr>
       <tr><td>${esc(p.nA)} mean${full ? ' ± SD' : ''}</td><td>${deg(s.meanA)}${full ? ` ± ${fmt2(s.sdA)}°` : ''}</td></tr>
       <tr><td>${esc(p.nB)} mean${full ? ' ± SD' : ''}</td><td>${deg(s.meanB)}${full ? ` ± ${fmt2(s.sdB)}°` : ''}</td></tr>
-    </table>`;
-  card.innerHTML = html;
-  if (p.plot) card.appendChild(p.plot);
+      </table></div>`;
+  const more = card.querySelector('.val-more');
+  if (p.plot) more.appendChild(p.plot);
+  card.querySelector('[data-more]').onclick = () => { more.hidden = !more.hidden; };
   return card;
 }
 
@@ -1470,24 +1631,33 @@ async function renderValidationStats() {
   const sum = document.createElement('div');
   sum.className = 'card';
   updateNavLight(v);
-  sum.innerHTML = `<h2>Validity status</h2>${lightBadge(v.pairs[0].verdict)}
-    <p class="small muted">Criteria: ICC(2,1) ≥ ${fmt2(v.iccMin)} with its lower 95% CI ≥ ${fmt2(v.iccMin)}, 95% limits of agreement within ±${fmt2(v.loaLimit)}°, at least 10 patients. Test–retest reliability: ${esc(v.reliability.verdict.title)}.</p>
-    <div class="field-label small">Results text for your thesis</div>
-    <textarea id="valReport" rows="9" readonly>${esc(v.report.join('\n\n'))}</textarea>
-    <button class="btn small" id="valCopy">📋 Copy text</button>`;
+  const vs0 = v.pairs[0].stats;
+  sum.innerHTML = `<div class="val-head"><h2>Validity status</h2>
+      <button class="icon-btn soft" id="valInfo" aria-label="Details"><svg><use href="#i-info"/></svg></button></div>
+    ${lightBadge(v.pairs[0].verdict, true)}
+    <div class="progress-n"><div style="width:${Math.min(100, (100 * vs0.n) / v.target)}%"></div></div>
+    <div class="small muted">${vs0.n} of ${v.target} patients with APECS · Trial 2: ${esc(v.reliability.verdict.title)}</div>
+    <div class="val-more" hidden>
+      <p class="small">${esc(v.pairs[0].verdict.text)}</p>
+      <p class="small muted">Criteria: ICC(2,1) ≥ ${fmt2(v.iccMin)} with its lower 95% CI ≥ ${fmt2(v.iccMin)}, 95% limits of agreement within ±${fmt2(v.loaLimit)}°, at least 10 patients.</p>
+      <div class="field-label small">Results text</div>
+      <textarea id="valReport" rows="9" readonly>${esc(v.report.join('\n\n'))}</textarea>
+      <button class="btn small" id="valCopy">Copy text</button>
+    </div>`;
   $('#valStatusTop').appendChild(sum);
+  $('#valInfo').onclick = () => { const m = sum.querySelector('.val-more'); m.hidden = !m.hidden; };
   $('#valCopy').onclick = async () => {
     try { await navigator.clipboard.writeText($('#valReport').value); toast('Copied.'); }
     catch { $('#valReport').select(); toast('Select and copy the text manually.'); }
   };
-  const h1 = document.createElement('h2'); h1.textContent = 'Concurrent validity'; h1.className = 'section-h'; box.appendChild(h1);
+  const h1 = document.createElement('h2'); h1.textContent = 'Agreement with APECS'; h1.className = 'section-h'; box.appendChild(h1);
   for (const p of v.pairs) if (p.id === 'apecs' || p.stats.n > 0) box.appendChild(statCard(p, v.loaLimit));
   const h2 = document.createElement('h2'); h2.textContent = 'Reliability'; h2.className = 'section-h'; box.appendChild(h2);
   box.appendChild(statCard(v.reliability, v.loaLimit));
   const d = v.detection;
   const dc = document.createElement('div');
   dc.className = 'card';
-  dc.innerHTML = `<h2>AI detection performance</h2><table class="kv">
+  dc.innerHTML = `<h2>Sticker detection</h2><table class="kv">
     <tr><td>Analyses saved</td><td>${d.n}</td></tr>
     <tr><td>Auto-detected (no correction)</td><td><b>${d.auto}</b> (${fmt2(d.autoPct)}%)</td></tr>
     <tr><td>Manually adjusted</td><td>${d.adjusted}</td></tr>
@@ -1587,13 +1757,10 @@ function swatch() {
 }
 
 async function renderAbout() {
-  const est = await store.storageEstimate();
-  const i = poseInfo();
-  $('#aboutBox').innerHTML = `<div class="about-logo"><img src="icons/logo.svg" alt=""><div><b>${ex.APP_NAME}</b> v${ex.APP_VERSION}<br>App by <b>${ex.APP_AUTHOR}</b></div></div>
-    AI: MediaPipe Tasks Vision ${TASKS_VISION_VERSION} · BlazePose GHUM (${i.variant || settings.model}) · ${i.delegate || 'delegate chosen at first run'}<br>
-    PDF: jsPDF (vendored) · Storage: IndexedDB (idb, vendored)<br>
-    ${est ? `Storage used: ${(est.usage / 1048576).toFixed(1)} MB of ${(est.quota / 1048576).toFixed(0)} MB<br>` : ''}
-    Privacy: all processing happens on this device. No analytics, no uploads, no external requests.`;
+  $('#aboutBox').innerHTML = `<img src="icons/logo.svg" alt="">
+    <div class="an">Align AI</div>
+    <div class="ab">by ${esc(ex.APP_AUTHOR)}</div>
+    <div class="av">Version ${ex.APP_VERSION}</div>`;
 }
 
 function initSettings() {
@@ -1669,7 +1836,14 @@ async function checkOffline() {
 function init() {
   $$('[data-goto]').forEach(b => b.addEventListener('click', () => go(b.dataset.goto)));
   initPatient(); initCapture(); initReview(); initCalibrate(); initResults(); initRecords(); initValidation(); initSettings();
-  go('patient');
+  $('#startBtn').onclick = () => go('records');
+  $('#newSessionBtn').onclick = startNewSession;
+  $('#topBack').onclick = () => go(current === 'profile' ? 'records' : (prevScreen || 'home'));
+  $('#sheetClose').onclick = closeSheet;
+  $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
+  go('home');
+  // splash: logo, name and author, then the home page
+  setTimeout(() => { const sp = $('#splash'); sp.classList.add('hide'); setTimeout(() => sp.remove(), 600); }, 1700);
   store.requestPersistence();
   store.listRecords().then(all => updateNavLight(buildValidation(all, { loaLimit: settings.valLoaLimit, target: settings.valTarget, iccMin: settings.valIccMin }))).catch(() => {});
   initSW();

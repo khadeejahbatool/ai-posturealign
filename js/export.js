@@ -6,9 +6,9 @@
 
 import { fmt2, round2, RAD } from './geometry.js';
 
-export const APP_VERSION = '1.6.0';
-export const APP_NAME = 'AI PostureAlign – Pelvic Tilt Analyzer';
-export const APP_AUTHOR = 'Dr. Syeda Khadija';
+export const APP_VERSION = '2.0.0';
+export const APP_NAME = 'Align AI';
+export const APP_AUTHOR = 'Dr. Syeda Khadija Batool';
 
 export const COLORS = { ASIS: '#e8590c', PSIS: '#1971c2', GT: '#2f9e44', wedge: '#ff922b', ref: '#15aabf', femur: '#ae3ec9', roi: '#fab005' };
 
@@ -332,11 +332,11 @@ function newPDF() {
 export function buildReportPDF(rec, img, imgW, imgH, validation) {
   const doc = newPDF();
   const M = 12, PW = 210;
-  doc.setFillColor(14, 140, 132); doc.rect(0, 0, PW, 22, 'F');
+  doc.setFillColor(18, 184, 134); doc.rect(0, 0, PW, 22, 'F');
   doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
   doc.text(pdfSafe(APP_NAME), M, 10);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-  doc.text('AI-Based Postural Alignment Assessment - Lateral pelvic tilt report', M, 16.5);
+  doc.text('Postural alignment assessment - pelvic tilt report', M, 16.5);
   doc.setTextColor(0);
 
   let y = 29;
@@ -364,7 +364,7 @@ export function buildReportPDF(rec, img, imgW, imgH, validation) {
   if (landscape) { x0 = M; colW = (PW - 2 * M - 6) / 2; ty = y + ih + 8; }
   else { x0 = M + Math.max(iw, 60) + 6; colW = PW - M - x0; ty = y + 2; }
   const col2 = landscape ? { x: M + colW + 6, y: ty } : null;
-  const head = (t) => { doc.setFillColor(220, 244, 238); doc.rect(x0, ty - 4, colW, 6.2, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(pdfSafe(t), x0 + 2, ty); ty += 6.5; doc.setFont('helvetica', 'normal'); doc.setFontSize(9); };
+  const head = (t) => { doc.setFillColor(227, 248, 240); doc.rect(x0, ty - 4, colW, 6.2, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(pdfSafe(t), x0 + 2, ty); ty += 6.5; doc.setFont('helvetica', 'normal'); doc.setFontSize(9); };
   const row = (k, v, bold) => { doc.setFont('helvetica', 'normal'); doc.text(pdfSafe(k), x0 + 2, ty); doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.text(pdfSafe(v), x0 + colW - 2, ty, { align: 'right' }); ty += 5; };
 
   head('Results');
@@ -439,7 +439,7 @@ export function addValidationPage(doc, v) {
   // table
   const cols = ['Comparison', 'n', 'ICC(2,1) [95% CI]', 'Bias', '95% LoA', 'r [95% CI]', 'SEM', 'MDC95'];
   const xs = [M, 58, 66, 102, 116, 145, 178, 191];
-  doc.setFillColor(220, 244, 238); doc.rect(M, y - 4, PW - 2 * M, 6, 'F');
+  doc.setFillColor(227, 248, 240); doc.rect(M, y - 4, PW - 2 * M, 6, 'F');
   doc.setFont('helvetica', 'bold'); doc.setFontSize(7.8);
   cols.forEach((c, i) => doc.text(c, xs[i], y));
   doc.setFont('helvetica', 'normal'); y += 6;

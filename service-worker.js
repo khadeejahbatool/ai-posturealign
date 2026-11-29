@@ -5,9 +5,9 @@
  * taps "reload" (SKIP_WAITING message). No request ever leaves the device except
  * same-origin fetches of the app's own files.
  */
-const VERSION = 'v1.6.0';
-const CACHE = `posturealign-${VERSION}`;
-const OPTIONAL_CACHE = 'posturealign-optional'; // heavy model, cached on first use
+const VERSION = 'v2.0.0';
+const CACHE = `alignai-${VERSION}`;
+const OPTIONAL_CACHE = 'alignai-optional'; // heavy model, cached on first use
 
 const PRECACHE = [
   './',
@@ -19,7 +19,8 @@ const PRECACHE = [
   'icons/icon-512.png',
   'icons/maskable-512.png',
   'icons/logo.svg',
-  'vendor/fonts/nunito-latin-wght-normal.woff2',
+  'vendor/fonts/plus-jakarta-sans-latin-wght-normal.woff2',
+  'icons/hero.svg',
   'js/app.js',
   'js/camera.js',
   'js/pose.js',
@@ -58,7 +59,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k.startsWith('posturealign-') && k !== CACHE && k !== OPTIONAL_CACHE).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => k.startsWith('alignai-') && k !== CACHE && k !== OPTIONAL_CACHE).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });

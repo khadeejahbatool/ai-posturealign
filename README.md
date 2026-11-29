@@ -1,6 +1,6 @@
-# AI PostureAlign – Pelvic Tilt Analyzer
+# Align AI – Pelvic Tilt Analyzer
 
-**App by Dr. Syeda Khadija.**
+**By Dr. Syeda Khadija Batool.**
 
 An offline Progressive Web App (PWA) for the research project **"AI-Based Postural Alignment Assessment."**
 It analyses a **lateral (side-view) photo** of a patient wearing green sticker markers on the palpated
@@ -46,7 +46,7 @@ option in Settings.
 | `models/pose_landmarker_full.task` (+ optional heavy) | Google MediaPipe model storage | float16 / latest at fetch time |
 | `vendor/jspdf.umd.min.js` | `jspdf` (npm) | 4.2.1 |
 | `vendor/idb.umd.js` | `idb` (npm) | 8.0.4 |
-| `vendor/fonts/nunito-latin-wght-normal.woff2` | `@fontsource-variable/nunito` (npm, SIL OFL 1.1) | 5.3.0 |
+| `vendor/fonts/plus-jakarta-sans-latin-wght-normal.woff2` | `@fontsource-variable/plus-jakarta-sans` (npm, SIL OFL 1.1) | 5.3.0 |
 
 **Privacy patch.** `@mediapipe/tasks-vision` contains a usage logger that would POST to
 `odml.pa.googleapis.com`. `fetch-vendor.sh` disables it (its `flush()` becomes a no-op) and stops with an error if
@@ -167,7 +167,7 @@ Troubleshooting:
 ## 6. Methods (text for the thesis)
 
 > **Image analysis pipeline.** Lateral photographs were analysed with a custom offline progressive web application
-> (AI PostureAlign v1.6.0) running entirely on the examiner's smartphone. First, a deep convolutional neural network
+> (Align AI v2.0.0) running entirely on the examiner's smartphone. First, a deep convolutional neural network
 > for human pose estimation, BlazePose GHUM (MediaPipe Pose Landmarker, *pose_landmarker_full*, MediaPipe Tasks Vision
 > 1.2.3, executed on-device via WebAssembly with a GPU/WebGL2 delegate and automatic CPU fallback), estimated 33
 > body landmarks and a per-pixel person-segmentation probability map. The segmentation map was thresholded at 0.5 and

@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="AI PostureAlign logo">
-  <!-- AI PostureAlign logo — original artwork by the app author.
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Align AI logo">
+  <!-- Align AI logo — original artwork by the app author.
        A standing figure in side view with an S-shaped spine and a tilted pelvis;
        the coral line joins ASIS and PSIS and the wedge shows the anterior pelvic tilt angle. -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1FBFB0"/>
-      <stop offset="1" stop-color="#0A6670"/>
+      <stop offset="0" stop-color="#2BD9A8"/>
+      <stop offset="1" stop-color="#0A8F69"/>
     </linearGradient>
     <radialGradient id="glow" cx=".3" cy=".15" r=".8">
       <stop offset="0" stop-color="#ffffff" stop-opacity=".28"/>

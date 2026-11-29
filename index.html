@@ -3,10 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>AI PostureAlign – Pelvic Tilt Analyzer</title>
-  <meta name="description" content="Offline, on-device AI analysis of anterior pelvic tilt from lateral photos with ASIS, PSIS and GT markers. App by Dr. Syeda Khadija.">
-  <meta name="author" content="Dr. Syeda Khadija">
-  <meta name="theme-color" content="#0e8c84">
+  <title>Align AI</title>
+  <meta name="description" content="Align AI – pelvic tilt assessment from lateral photographs. By Dr. Syeda Khadija Batool.">
+  <meta name="author" content="Dr. Syeda Khadija Batool">
+  <meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Align AI">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
@@ -18,47 +22,102 @@
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
+  <!-- ============ icon sprite (original line icons) ============ -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17.5" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.1 4.5 1.8 5 4.6"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.7 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.8 7.5-9.5V6z"/><path d="m8.5 12 2.5 2.5 4.8-5"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.3.9a7.5 7.5 0 0 0-2.6-1.5L14 2.6h-4l-.5 2.4a7.5 7.5 0 0 0-2.6 1.5l-2.3-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.3-.9a7.5 7.5 0 0 0 2.6 1.5l.5 2.4h4l.5-2.4a7.5 7.5 0 0 0 2.6-1.5l2.3.9 2-3.4z"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9v.4"/><path d="M12 17.2v.1"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.1"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.8"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m4 17 5-4.5 4 3.5 2.5-2 4.5 3.5"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5V15M7.5 10.5 12 15l4.5-4.5"/><path d="M5 17v1.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V17"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/></symbol>
+      <symbol id="i-table" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 3l3 3-3 3"/><path d="M4 12V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v3a3 3 0 0 1-3 3H4"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- ============ splash ============ -->
+  <div id="splash" class="splash" aria-hidden="true">
+    <img src="icons/logo.svg" alt="" class="splash-logo">
+    <div class="splash-name">Align AI</div>
+    <div class="splash-by">by Dr. Syeda Khadija Batool</div>
+  </div>
+
+  <!-- ============ top bar ============ -->
   <header class="topbar">
-    <div class="brand">
-      <img src="icons/logo.svg" alt="" width="34" height="34">
-      <div>
-        <div class="brand-name">AI PostureAlign</div>
-        <div class="brand-sub">Pelvic Tilt Analyzer</div>
-      </div>
-    </div>
+    <button class="icon-btn back" id="topBack" aria-label="Back" hidden><svg><use href="#i-back"/></svg></button>
+    <div class="top-title" id="pageTitle">Align AI</div>
     <div class="top-actions">
-      <span id="offlineBadge" class="badge" title="Offline readiness">Caching…</span>
-      <button class="icon-btn" data-goto="protocol" aria-label="Capture protocol" title="Protocol">?</button>
-      <button class="icon-btn" data-goto="settings" aria-label="Settings" title="Settings">⚙</button>
+      <span id="offlineBadge" hidden>Caching…</span>
+      <button class="icon-btn" data-goto="protocol" aria-label="How to take the photo"><svg><use href="#i-help"/></svg></button>
     </div>
   </header>
 
   <div id="updateBanner" class="banner" hidden>
-    New version available — <button id="reloadBtn" class="link-btn">reload</button>
+    A new version is available — <button id="reloadBtn" class="link-btn">update now</button>
   </div>
 
   <main id="main">
-    <!-- ================= 1. PATIENT ================= -->
-    <section class="screen" id="screen-patient" data-title="Patient">
-      <div class="welcome">
-        <img src="icons/logo.svg" alt="AI PostureAlign logo">
-        <div>
-          <div class="w-title">AI PostureAlign</div>
-          <div class="w-sub">AI-Based Postural Alignment Assessment · Pelvic Tilt Analyzer</div>
-          <span class="w-by">Made by Dr. Syeda Khadija</span>
+    <!-- ================= HOME ================= -->
+    <section class="screen" id="screen-home" data-title="Align AI">
+      <div class="hero-card">
+        <img src="icons/hero.svg" alt="Physiotherapist checking a patient's posture" class="hero-img">
+        <div class="hero-text">
+          <div class="hero-hello" id="homeHello">Welcome back</div>
+          <div class="hero-head">Let's start your session</div>
         </div>
+        <button class="btn primary big block" id="startBtn">Start session <svg class="ic"><use href="#i-chev"/></svg></button>
       </div>
-      <h1>Patient &amp; session</h1>
+      <div class="tiles">
+        <button class="tile mint" data-goto="records">
+          <span class="tile-ic"><svg><use href="#i-users"/></svg></span>
+          <span class="tile-num" id="homePatients">0</span>
+          <span class="tile-label">Patients</span>
+        </button>
+        <button class="tile sky" data-goto="records">
+          <span class="tile-ic"><svg><use href="#i-image"/></svg></span>
+          <span class="tile-num" id="homeAnalyses">0</span>
+          <span class="tile-label">Analyses</span>
+        </button>
+        <button class="tile wide" data-goto="validation" id="homeValidity">
+          <span class="tile-ic"><svg><use href="#i-check"/></svg></span>
+          <span class="tile-label">Validity</span>
+          <span class="tile-status" id="homeValidityStatus">Collecting data</span>
+        </button>
+      </div>
+      <button class="link-row" data-goto="protocol">
+        <span class="lr-ic coral"><svg><use href="#i-camera"/></svg></span>
+        <span class="lr-text"><b>How to take the photo</b><small>Side view · 3 m · stickers on ASIS, PSIS, GT</small></span>
+        <svg class="lr-chev"><use href="#i-chev"/></svg>
+      </button>
+    </section>
+
+    <!-- ================= 1. PATIENT ================= -->
+    <section class="screen" id="screen-patient" data-title="New session" hidden>
       <form id="patientForm" class="card form" novalidate autocomplete="off">
-        <label>Patient name <span class="req">*</span>
+        <label>Patient name
           <input id="pName" name="pname" required maxlength="80" placeholder="e.g. Ayesha Khan" list="patientNames" autocomplete="off">
         </label>
         <datalist id="patientNames"></datalist>
-        <label>Patient ID <span class="req">*</span>
+        <label>Patient ID
           <input id="pId" name="pid" required inputmode="text" maxlength="40" placeholder="e.g. P012" list="patientIds" autocomplete="off">
         </label>
         <datalist id="patientIds"></datalist>
-        <p class="hint small" id="pKnown" hidden></p>
+        <p class="known" id="pKnown" hidden></p>
         <div class="field">
           <span class="field-label">Session</span>
           <div class="seg" role="radiogroup" aria-label="Session">
@@ -67,42 +126,42 @@
           </div>
         </div>
         <div class="field">
-          <span class="field-label">Side photographed</span>
+          <span class="field-label">Side</span>
           <div class="seg" role="radiogroup" aria-label="Side">
-            <label><input type="radio" name="side" value="L"><span>Left Lateral</span></label>
-            <label><input type="radio" name="side" value="R"><span>Right Lateral</span></label>
+            <label><input type="radio" name="side" value="L"><span>Left lateral</span></label>
+            <label><input type="radio" name="side" value="R"><span>Right lateral</span></label>
           </div>
-          <p class="hint" id="sideHint"></p>
+          <p id="sideHint" hidden></p>
         </div>
         <div class="field">
-          <span class="field-label">Measurement</span>
+          <span class="field-label">Trial</span>
           <div class="seg" role="radiogroup" aria-label="Trial">
             <label><input type="radio" name="trial" value="1"><span>Trial 1</span></label>
-            <label><input type="radio" name="trial" value="2"><span>Trial 2 (retest)</span></label>
+            <label><input type="radio" name="trial" value="2"><span>Trial 2</span></label>
           </div>
-          <p class="hint small">Trial 2 = repeat photo of the same patient and session after re-positioning, for test–retest reliability.</p>
         </div>
-        <label>Examiner <span class="muted">(optional)</span>
-          <input id="pExaminer" maxlength="60">
-        </label>
-        <label>Notes <span class="muted">(optional)</span>
+        <input id="pExaminer" type="hidden">
+        <label>Notes
           <textarea id="pNotes" rows="2" maxlength="500"></textarea>
         </label>
         <p class="error" id="patientError" hidden></p>
-        <button class="btn primary block" type="submit">Next: Capture →</button>
+        <button class="btn primary big block" type="submit">Continue <svg class="ic"><use href="#i-chev"/></svg></button>
       </form>
-      <p class="privacy">🔒 Runs 100 % on this device. Photos and data are never uploaded.</p>
-      <div class="credit"><img src="icons/logo.svg" alt="">App by <b>Dr. Syeda Khadija</b></div>
     </section>
 
     <!-- ================= 2. CAPTURE ================= -->
-    <section class="screen" id="screen-capture" data-title="Capture" hidden>
-      <button class="btn small ghost" data-goto="patient">← Back to patient</button>
-      <h1>Capture or upload</h1>
-      <div id="captureChooser" class="card">
-        <p class="muted small">Lateral view · tripod level · 3 m · camera at pelvis height · green stickers on ASIS, PSIS, GT.</p>
-        <button class="btn primary block" id="openCameraBtn">📷 Open camera</button>
-        <label class="btn block" for="fileInput">🖼️ Choose from gallery</label>
+    <section class="screen" id="screen-capture" data-title="Photo" hidden>
+      <div id="captureChooser">
+        <button class="choice" id="openCameraBtn">
+          <span class="choice-ic mint"><svg><use href="#i-camera"/></svg></span>
+          <span class="choice-text"><b>Take photo</b><small>Use the camera with the level guide</small></span>
+          <svg class="lr-chev"><use href="#i-chev"/></svg>
+        </button>
+        <label class="choice" for="fileInput">
+          <span class="choice-ic sky"><svg><use href="#i-image"/></svg></span>
+          <span class="choice-text"><b>Choose from gallery</b><small>Use the original photo, not a WhatsApp copy</small></span>
+          <svg class="lr-chev"><use href="#i-chev"/></svg>
+        </label>
         <input id="fileInput" type="file" accept="image/*" hidden>
         <p class="error" id="captureError" hidden></p>
       </div>
@@ -122,296 +181,299 @@
       </div>
     </section>
 
-    <!-- ================= 4. REVIEW ================= -->
-    <section class="screen screen-viewer" id="screen-review" data-title="Review" hidden>
+    <!-- ================= 3. MARKERS (review) ================= -->
+    <section class="screen screen-viewer" id="screen-review" data-title="Markers" hidden>
       <div class="viewer-wrap">
         <canvas id="reviewCanvas" class="viewer"></canvas>
-        <button class="discard-btn" id="discardBtn" aria-label="Discard this photo and choose another" title="Wrong photo? Discard">✕</button>
+        <button class="discard-btn" id="discardBtn" aria-label="Discard this photo" title="Wrong photo? Discard"><svg><use href="#i-close"/></svg></button>
         <div class="viewer-tools">
           <button class="tool" id="zoomOut" aria-label="Zoom out">−</button>
           <button class="tool" id="zoomIn" aria-label="Zoom in">+</button>
-          <button class="tool" id="zoomReset" aria-label="Reset zoom">⤢</button>
+          <button class="tool" id="zoomReset" aria-label="Fit photo">⤢</button>
           <button class="tool" id="undoBtn" aria-label="Undo">↶</button>
           <button class="tool" id="redoBtn" aria-label="Redo">↷</button>
         </div>
         <div class="angle-bar" id="liveAngles"></div>
-        <div id="sampleHint" class="sample-hint" hidden>Tap the centre of a green sticker to sample its colour</div>
+        <div id="sampleHint" class="sample-hint" hidden>Tap the centre of a sticker</div>
       </div>
       <div class="panel">
         <div class="chips" id="markerChips"></div>
         <ul class="warnings" id="reviewWarnings"></ul>
-        <div class="row wrap">
-          <button class="btn small" id="rerunBtn">↻ Re-run AI detection</button>
-          <button class="btn small" id="sampleBtn">🎯 Sample sticker colour</button>
-          <button class="btn small" id="confirmEstBtn" hidden>✓ Confirm estimated markers</button>
+        <button class="btn small block" id="confirmEstBtn" hidden>✓ Confirm marker positions</button>
+        <div class="row">
+          <button class="btn soft grow" id="toolsBtn"><svg class="ic"><use href="#i-sliders"/></svg> Tools</button>
+          <button class="btn soft" id="aiInfoBtn" aria-label="Analysis details"><svg class="ic"><use href="#i-info"/></svg></button>
         </div>
-        <div class="row wrap toggles">
-          <label class="toggle"><input type="checkbox" id="tROI"> AI pelvic ROI</label>
-          <label class="toggle"><input type="checkbox" id="tSkel"> Pose skeleton</label>
-          <label class="toggle"><input type="checkbox" id="tMask"> Segmentation mask</label>
-        </div>
-        <p class="hint small">Drag a marker to correct it (loupe shows the exact point). Long-press empty space to place a marker. Pinch / double-tap to zoom.</p>
-        <details class="ai-panel" id="aiPanel">
-          <summary>🧠 AI pipeline (transparency)</summary>
+        <button class="btn primary big block" data-goto="calibrate">Continue <svg class="ic"><use href="#i-chev"/></svg></button>
+        <!-- hidden holders used by the tools sheet / details dialog -->
+        <div hidden>
+          <button id="rerunBtn"></button><button id="sampleBtn"></button>
+          <input type="checkbox" id="tROI"><input type="checkbox" id="tSkel"><input type="checkbox" id="tMask">
           <div id="aiPanelBody"></div>
-        </details>
-        <button class="btn primary block" data-goto="calibrate">Next: Calibrate →</button>
+        </div>
       </div>
     </section>
 
-    <!-- ================= 5. CALIBRATION ================= -->
-    <section class="screen screen-viewer" id="screen-calibrate" data-title="Calibrate" hidden>
+    <!-- ================= 4. CALIBRATION ================= -->
+    <section class="screen screen-viewer" id="screen-calibrate" data-title="Level" hidden>
       <div class="viewer-wrap">
         <canvas id="calCanvas" class="viewer"></canvas>
         <div class="viewer-tools">
           <button class="tool" id="calZoomOut" aria-label="Zoom out">−</button>
           <button class="tool" id="calZoomIn" aria-label="Zoom in">+</button>
-          <button class="tool" id="calZoomReset" aria-label="Reset zoom">⤢</button>
+          <button class="tool" id="calZoomReset" aria-label="Fit photo">⤢</button>
         </div>
         <div class="angle-bar" id="calAngles"></div>
       </div>
       <div class="panel">
-        <div class="field">
-          <span class="field-label">Reference</span>
-          <div class="seg seg-wrap" role="radiogroup" aria-label="Calibration reference">
-            <label><input type="radio" name="calMode" value="none"><span>Image horizontal</span></label>
-            <label><input type="radio" name="calMode" value="horizontal"><span>Horizontal line</span></label>
-            <label><input type="radio" name="calMode" value="plumb"><span>Plumb line</span></label>
-            <label id="calSensorOpt"><input type="radio" name="calMode" value="sensor"><span>Device level</span></label>
-            <label><input type="radio" name="calMode" value="manual"><span>Manual °</span></label>
-          </div>
+        <div class="seg seg-wrap" role="radiogroup" aria-label="Horizontal reference">
+          <label><input type="radio" name="calMode" value="none"><span>Photo level</span></label>
+          <label><input type="radio" name="calMode" value="horizontal"><span>Floor line</span></label>
+          <label><input type="radio" name="calMode" value="plumb"><span>Plumb line</span></label>
+          <label id="calSensorOpt"><input type="radio" name="calMode" value="sensor"><span>Phone level</span></label>
+          <label><input type="radio" name="calMode" value="manual"><span>Manual</span></label>
         </div>
-        <p class="hint small" id="calHint"></p>
-        <label class="inline">Calibration offset (°)
+        <p id="calHint" hidden></p>
+        <label class="inline">Correction (°)
           <input id="calInput" type="number" step="0.01" inputmode="decimal">
         </label>
-        <p class="hint small">Offset = angle of the reference from true horizontal (plumb: from true vertical); positive = clockwise in the photo. All markers are rotated by −offset about the image centre.</p>
-        <button class="btn primary block" data-goto="results">Next: Results →</button>
+        <button class="btn primary big block" data-goto="results">See result <svg class="ic"><use href="#i-chev"/></svg></button>
       </div>
     </section>
 
-    <!-- ================= 6. RESULTS ================= -->
-    <section class="screen" id="screen-results" data-title="Results" hidden>
-      <h1>Results</h1>
-      <div class="card result-hero">
-        <div class="hero-label">Calibrated anterior pelvic tilt</div>
-        <div class="hero-value" id="rApt">—</div>
-        <div class="hero-sub" id="rInterp"></div>
+    <!-- ================= 5. RESULT ================= -->
+    <section class="screen" id="screen-results" data-title="Result" hidden>
+      <div class="result-card">
+        <div class="rc-top">
+          <div>
+            <div class="rc-name" id="rName"></div>
+            <div class="rc-sub" id="rSub"></div>
+          </div>
+          <button class="icon-btn soft" id="resultInfoBtn" aria-label="Result details"><svg><use href="#i-info"/></svg></button>
+        </div>
+        <div class="gauge-wrap">
+          <svg class="gauge" id="rGauge" viewBox="0 0 240 152" aria-hidden="true"></svg>
+          <div class="gauge-value"><span id="rApt">—</span></div>
+          <div class="gauge-label">Pelvic tilt</div>
+        </div>
+        <div class="rc-interp" id="rInterp"></div>
         <p class="implausible" id="rImplausible" hidden></p>
       </div>
-      <div class="grid2">
-        <div class="card stat"><div class="stat-label">Raw (uncalibrated) APT</div><div class="stat-value" id="rRaw">—</div></div>
-        <div class="card stat"><div class="stat-label">Calibration offset</div><div class="stat-value" id="rCal">—</div></div>
-        <div class="card stat"><div class="stat-label">Femur incl. <span class="muted">(AI-estimated)</span></div><div class="stat-value" id="rFemur">—</div></div>
+
+      <div class="mini-stats">
+        <div class="mini mint"><small>Raw angle</small><b id="rRaw">—</b></div>
+        <div class="mini sky"><small>Correction</small><b id="rCal">—</b></div>
+        <div class="mini coral"><small>Markers</small><b id="rStatusShort">—</b></div>
       </div>
-      <div class="card">
-        <div class="status-line">Detection_Status: <strong id="rStatus"></strong></div>
-        <table class="tbl" id="rMarkers"></table>
-      </div>
-      <div class="card preview-card">
-        <img id="rPreview" alt="Annotated image preview">
-      </div>
-      <div class="card form">
-        <div class="field-label">APECS value for the same photo <span class="muted">(can also be entered later)</span></div>
-        <div class="grid2">
-          <label>APECS pelvis angle (°)<input id="rApecs" type="number" step="0.01" inputmode="decimal"></label>
+
+      <div class="card apecs-card">
+        <div class="apecs-row">
+          <label for="rApecs"><b>APECS value</b><small>Same photo in APECS</small></label>
+          <input id="rApecs" type="number" step="0.01" inputmode="decimal" placeholder="°">
         </div>
         <div class="small" id="rAgree"></div>
-        <button class="btn small" type="button" data-goto="validation">📊 Open validity report</button>
       </div>
-      <div class="actions">
-        <button class="btn primary block" id="saveBtn">💾 Save record</button>
-        <div class="grid2">
-          <button class="btn" id="dlJpg">⬇ Annotated JPG</button>
-          <button class="btn" id="dlPng">⬇ Annotated PNG</button>
-          <button class="btn" id="dlCsv">⬇ CSV (this patient)</button>
-          <button class="btn" id="dlAllCsv">⬇ All records CSV</button>
-          <button class="btn" id="dlPdf">⬇ PDF report</button>
-          <button class="btn" id="shareBtn">↗ Share…</button>
-        </div>
-        <label class="toggle small"><input type="checkbox" id="pdfValidation"> Add "Validation summary" page to the PDF</label>
-        <button class="btn block" id="retestBtn">🔁 Retest this patient (Trial 2)</button>
-        <button class="btn ghost block" id="newPatientBtn">＋ New analysis</button>
-        <button class="btn danger block" id="discardResultBtn">🗑 Discard this analysis (wrong photo)</button>
+
+      <div class="card preview-card">
+        <img id="rPreview" alt="Marked photo">
+      </div>
+
+      <div class="share-row">
+        <button class="btn soft big" id="saveMenuBtn"><svg class="ic"><use href="#i-download"/></svg> Save</button>
+        <button class="btn primary big" id="shareMenuBtn"><svg class="ic"><use href="#i-share"/></svg> Share</button>
+      </div>
+      <div class="link-list">
+        <button class="link-row" id="retestBtn"><span class="lr-ic sky"><svg><use href="#i-repeat"/></svg></span><span class="lr-text"><b>Take Trial 2</b><small>Repeat photo for this patient</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
+        <button class="link-row" id="newPatientBtn"><span class="lr-ic mint"><svg><use href="#i-plus"/></svg></span><span class="lr-text"><b>New session</b><small>Next patient</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
+        <button class="link-row danger" id="discardResultBtn"><span class="lr-ic coral"><svg><use href="#i-trash"/></svg></span><span class="lr-text"><b>Discard</b><small>Wrong photo</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
+      </div>
+      <!-- hidden holders -->
+      <div hidden>
+        <button id="saveBtn"></button>
+        <button id="dlJpg"></button><button id="dlPng"></button><button id="dlCsv"></button><button id="dlAllCsv"></button><button id="dlPdf"></button><button id="shareBtn"></button>
+        <input type="checkbox" id="pdfValidation">
+        <span id="rAngle"></span><span id="rFemur"></span><strong id="rStatus"></strong><table id="rMarkers"></table>
       </div>
     </section>
 
-    <!-- ================= 7. PATIENTS ================= -->
+    <!-- ================= PATIENTS ================= -->
     <section class="screen" id="screen-records" data-title="Patients" hidden>
-      <h1>Patients</h1>
-      <div class="seg tabs" role="tablist">
-        <label><input type="radio" name="recTab" value="patients" checked><span>Patients</span></label>
-        <label><input type="radio" name="recTab" value="analyses"><span>All analyses</span></label>
-      </div>
-      <div class="row">
-        <input id="recSearch" type="search" placeholder="Search name or Patient ID" class="grow">
+      <button class="btn primary big block" id="newSessionBtn"><svg class="ic"><use href="#i-plus"/></svg> New session</button>
+      <div class="search-row">
+        <input id="recSearch" type="search" placeholder="Search patients">
         <select id="recFilter" aria-label="Filter">
           <option value="">All</option><option value="Pre">Pre</option><option value="Post">Post</option>
-          <option value="noapecs">APECS missing</option><option value="noretest">Retest missing</option>
+          <option value="noapecs">APECS missing</option><option value="noretest">Trial 2 missing</option>
         </select>
       </div>
-      <div class="card" id="valMini"></div>
+      <div id="valMini"></div>
+      <div class="seg tabs small-seg" role="tablist">
+        <label><input type="radio" name="recTab" value="patients" checked><span>Patients</span></label>
+        <label><input type="radio" name="recTab" value="analyses"><span>All photos</span></label>
+      </div>
       <p class="small muted" id="recSummary"></p>
       <ul class="pat-list" id="patList"></ul>
       <ul class="rec-list" id="recList" hidden></ul>
-      <p class="muted center" id="recEmpty" hidden>No saved patients yet.</p>
-      <div class="actions">
-        <button class="btn block" data-goto="validation">📊 Validation &amp; reliability (APECS)</button>
-        <div class="card">
-          <h2>Move data between devices</h2>
-          <p class="small muted">Data is saved only on this device. To use it on another phone or laptop, make a backup here and restore it there.</p>
-          <button class="btn primary block" id="backupBtn">💾 Backup all data (file)</button>
-          <label class="toggle small"><input type="checkbox" id="backupImages" checked> Include annotated images (larger file)</label>
-          <button class="btn block" id="restoreBtn">📥 Restore / import data (backup file or CSV)</button>
-          <input type="file" id="restoreInput" accept=".json,.csv,application/json,text/csv,text/comma-separated-values" hidden>
-        </div>
-        <button class="btn block" id="recExportAll">⬇ Export all data (CSV)</button>
-        <label class="toggle small"><input type="checkbox" id="csvNames"> Include patient names in CSV exports</label>
-        <button class="btn danger block" id="recClearAll">🗑 Clear all data</button>
-      </div>
-      <p class="muted small" id="storageInfo"></p>
+      <p class="muted center empty" id="recEmpty" hidden>No patients yet.</p>
     </section>
 
     <!-- ================= PATIENT PROFILE ================= -->
     <section class="screen" id="screen-profile" data-title="Patient" hidden>
-      <button class="btn small ghost" data-goto="records">← All patients</button>
       <div id="profileBody"></div>
     </section>
 
-    <!-- ================= 8. VALIDATION ================= -->
-    <section class="screen" id="screen-validation" data-title="Validation" hidden>
-      <h1>Validation &amp; reliability</h1>
-      <p class="muted small">Enter the APECS value for each participant (same photo analysed in APECS). Every entry is saved immediately and all statistics are recalculated live.</p>
-      <div class="card form">
-        <div class="grid2">
-          <label>Acceptable limits of agreement (±°)<input id="valLoa" type="number" step="0.5" min="0.5" inputmode="decimal"></label>
-          <label>Planned sample size (n)<input id="valTarget" type="number" step="1" min="3" inputmode="numeric"></label>
-        </div>
-        <label>Minimum ICC for "valid"
-          <select id="valIccMin">
-            <option value="0.75">0.75 — good (Koo &amp; Li 2016)</option>
-            <option value="0.9">0.90 — excellent (stricter)</option>
-          </select>
-        </label>
-        <p class="hint small">Set these before data collection and report them in your methods. The planned n is only a target — you can add as many patients as you like; all are included.</p>
-      </div>
+    <!-- ================= VALIDITY ================= -->
+    <section class="screen" id="screen-validation" data-title="Validity" hidden>
       <div id="valStatusTop"></div>
       <div class="card">
-        <h2>Enter APECS values</h2>
-        <p class="small muted" id="valEntryCount"></p>
-        <label class="toggle small"><input type="checkbox" id="valMissingOnly"> Show only participants without an APECS value</label>
+        <div class="card-head">
+          <h2>APECS values</h2>
+          <span class="small muted" id="valEntryCount"></span>
+        </div>
+        <label class="toggle small"><input type="checkbox" id="valMissingOnly"> Missing only</label>
         <div id="valEntry"></div>
       </div>
       <div id="valStats"></div>
-      <div class="actions grid2">
-        <button class="btn" id="valCsv">⬇ Summary CSV</button>
-        <button class="btn" id="valPdf">⬇ Summary PDF</button>
+      <details class="card more">
+        <summary><svg class="ic"><use href="#i-sliders"/></svg> Criteria</summary>
+        <div class="form">
+          <div class="grid2">
+            <label>Limits of agreement (±°)<input id="valLoa" type="number" step="0.5" min="0.5" inputmode="decimal"></label>
+            <label>Planned n<input id="valTarget" type="number" step="1" min="3" inputmode="numeric"></label>
+          </div>
+          <label>Minimum ICC
+            <select id="valIccMin">
+              <option value="0.75">0.75 — good</option>
+              <option value="0.9">0.90 — excellent</option>
+            </select>
+          </label>
+        </div>
+      </details>
+      <div class="share-row">
+        <button class="btn soft" id="valCsv"><svg class="ic"><use href="#i-table"/></svg> Summary CSV</button>
+        <button class="btn soft" id="valPdf"><svg class="ic"><use href="#i-file"/></svg> Summary PDF</button>
       </div>
     </section>
 
     <!-- ================= SETTINGS ================= -->
     <section class="screen" id="screen-settings" data-title="Settings" hidden>
-      <h1>Settings</h1>
+      <div class="about-card" id="aboutBox"></div>
+
+      <div class="group-title">Data</div>
+      <div class="card list-card">
+        <button class="link-row" id="backupBtn"><span class="lr-ic mint"><svg><use href="#i-download"/></svg></span><span class="lr-text"><b>Backup all data</b><small>One file to move data to another device</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
+        <button class="link-row" id="restoreBtn"><span class="lr-ic sky"><svg><use href="#i-share"/></svg></span><span class="lr-text"><b>Restore / import</b><small>Backup file or CSV</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
+        <button class="link-row" id="recExportAll"><span class="lr-ic purple"><svg><use href="#i-table"/></svg></span><span class="lr-text"><b>Export all data (CSV)</b><small>For SPSS / Excel</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
+        <label class="toggle-row"><span>Include photos in backup</span><input type="checkbox" id="backupImages" checked class="switch"></label>
+        <label class="toggle-row"><span>Patient names in CSV</span><input type="checkbox" id="csvNames" class="switch"></label>
+        <input type="file" id="restoreInput" accept=".json,.csv,application/json,text/csv,text/comma-separated-values" hidden>
+      </div>
+
+      <div class="group-title">Stickers</div>
       <div class="card form">
-        <div class="field-label">Green marker colour range (HSV)</div>
-        <p class="hint small">Hue in degrees (0–360). OpenCV-scale equivalent shown in brackets. Default 70–180° = OpenCV 35–90.</p>
-        <label>Hue min <output id="oHMin"></output><input type="range" id="sHMin" min="0" max="360" step="1"></label>
-        <label>Hue max <output id="oHMax"></output><input type="range" id="sHMax" min="0" max="360" step="1"></label>
-        <label>Saturation min <output id="oSMin"></output><input type="range" id="sSMin" min="0" max="1" step="0.01"></label>
-        <label>Value (brightness) min <output id="oVMin"></output><input type="range" id="sVMin" min="0" max="1" step="0.01"></label>
-        <label>Expected sticker diameter (% of hip–knee length) <output id="oSticker"></output><input type="range" id="sSticker" min="2" max="12" step="0.5"></label>
-        <div class="swatch" id="hsvSwatch"></div>
-        <div class="field-label small">Sticker colour preset</div>
         <div class="row wrap">
           <button class="btn small preset" type="button" data-preset="green">🟢 Green</button>
           <button class="btn small preset" type="button" data-preset="blue">🔵 Blue</button>
           <button class="btn small preset" type="button" data-preset="pink">🩷 Pink</button>
         </div>
-        <p class="hint small">If a patient wears green clothing, use blue or pink stickers and choose the matching preset before the analysis.</p>
-        <button class="btn small" id="resetHsv">Reset colour defaults</button>
-        <p class="hint small">Tip: on the Review screen use “🎯 Sample sticker colour” and tap a sticker to tune automatically.</p>
+        <div class="swatch" id="hsvSwatch"></div>
+        <details class="more-inline">
+          <summary>Fine-tune colour</summary>
+          <label>Hue min <output id="oHMin"></output><input type="range" id="sHMin" min="0" max="360" step="1"></label>
+          <label>Hue max <output id="oHMax"></output><input type="range" id="sHMax" min="0" max="360" step="1"></label>
+          <label>Saturation min <output id="oSMin"></output><input type="range" id="sSMin" min="0" max="1" step="0.01"></label>
+          <label>Brightness min <output id="oVMin"></output><input type="range" id="sVMin" min="0" max="1" step="0.01"></label>
+          <label>Sticker size (% of thigh) <output id="oSticker"></output><input type="range" id="sSticker" min="2" max="12" step="0.5"></label>
+          <button class="btn small" id="resetHsv" type="button">Reset</button>
+        </details>
       </div>
-      <div class="card form">
-        <div class="field-label">AI model</div>
-        <div class="seg" role="radiogroup" aria-label="Model">
-          <label><input type="radio" name="model" value="full"><span>Full (fast)</span></label>
-          <label><input type="radio" name="model" value="heavy"><span>Heavy (accurate)</span></label>
+
+      <div class="group-title">Advanced</div>
+      <details class="card more">
+        <summary>Analysis &amp; image options</summary>
+        <div class="form">
+          <div class="field-label">Body model</div>
+          <div class="seg" role="radiogroup" aria-label="Model">
+            <label><input type="radio" name="model" value="full"><span>Standard</span></label>
+            <label><input type="radio" name="model" value="heavy"><span>Precise</span></label>
+          </div>
+          <label>Body outline threshold <output id="oMaskT"></output><input type="range" id="sMaskT" min="0.2" max="0.9" step="0.05"></label>
+          <label>Body outline margin (px) <output id="oMaskD"></output><input type="range" id="sMaskD" min="0" max="60" step="1"></label>
+          <label class="toggle-row"><span>Grid on saved image</span><input type="checkbox" id="sGrid" class="switch"></label>
+          <label class="toggle-row"><span>Pelvic area box on saved image</span><input type="checkbox" id="sExpROI" class="switch"></label>
+          <label class="toggle-row"><span>Thigh line on saved image</span><input type="checkbox" id="sFemur" class="switch"></label>
+          <button class="btn small" id="runTestsBtn" type="button">Run self-test</button>
+          <ul class="tests" id="testOut"></ul>
         </div>
-        <label>Person mask threshold <output id="oMaskT"></output><input type="range" id="sMaskT" min="0.2" max="0.9" step="0.05"></label>
-        <label>Mask dilation (px, full-res) <output id="oMaskD"></output><input type="range" id="sMaskD" min="0" max="60" step="1"></label>
-      </div>
-      <div class="card form">
-        <div class="field-label">Annotated image</div>
-        <label class="toggle"><input type="checkbox" id="sGrid"> Background grid</label>
-        <label class="toggle"><input type="checkbox" id="sExpROI"> Show AI ROI box</label>
-        <label class="toggle"><input type="checkbox" id="sFemur"> GT–knee femur line</label>
-      </div>
-      <div class="card">
-        <div class="field-label">Unit tests</div>
-        <button class="btn small" id="runTestsBtn">▶ Run unit tests</button>
-        <ul class="tests" id="testOut"></ul>
-      </div>
-      <div class="card small muted" id="aboutBox"></div>
+      </details>
+      <button class="link-row danger" id="recClearAll"><span class="lr-ic coral"><svg><use href="#i-trash"/></svg></span><span class="lr-text"><b>Clear all data</b><small>Deletes every patient on this device</small></span><svg class="lr-chev"><use href="#i-chev"/></svg></button>
+      <p class="muted small center" id="storageInfo"></p>
     </section>
 
     <!-- ================= PROTOCOL ================= -->
-    <section class="screen" id="screen-protocol" data-title="Protocol" hidden>
-      <h1>Clinical capture protocol</h1>
+    <section class="screen" id="screen-protocol" data-title="Photo guide" hidden>
       <div class="card prose">
-        <h3>View</h3>
-        <p>Lateral (sagittal-plane) photograph.</p>
+        <h3>Camera</h3>
         <ul>
-          <li><b>Left Lateral</b> — the patient's left side faces the camera; the patient's front (anterior) is on the <b>left</b> of the image.</li>
-          <li><b>Right Lateral</b> — the patient's right side faces the camera; anterior is on the <b>right</b> of the image.</li>
+          <li>Phone on a <b>level tripod</b>, <b>3 m</b> away, lens at <b>pelvis height</b>.</li>
+          <li>Side view: <b>Left lateral</b> = left side to the camera; <b>Right lateral</b> = right side.</li>
+          <li>Even light, no flash. Use the <b>original photo</b>, not a WhatsApp copy.</li>
         </ul>
-        <h3>Setup</h3>
+        <h3>Stickers</h3>
         <ul>
-          <li>Smartphone on a <b>level tripod</b> (use the in-app level: line turns green within ±0.5°).</li>
-          <li>Distance <b>3 m</b> from the patient; camera lens at <b>pelvis height</b>.</li>
-          <li>Plain, non-green background if possible; even lighting, no strong back-light.</li>
-        </ul>
-        <h3>Markers</h3>
-        <ul>
-          <li>Circular <b>bright green</b> stickers on the palpated <b>ASIS</b>, <b>PSIS</b> and <b>greater trochanter (GT)</b> of the side facing the camera.</li>
-          <li>Clothing must not cover the stickers; tight shorts / waistband lowered as needed.</li>
+          <li>Bright <b>green glitter</b> stickers on the palpated <b>ASIS</b>, <b>PSIS</b> and <b>greater trochanter</b>.</li>
+          <li>All three must be <b>visible</b> — lift the dupatta / kurta at the back.</li>
         </ul>
         <h3>Patient</h3>
         <ul>
-          <li>Stands relaxed, weight evenly on both feet, looking straight ahead.</li>
-          <li>Arms crossed over the chest (or resting forward) so they do not hide the markers.</li>
+          <li>Relaxed standing, weight on both feet, arms crossed in front.</li>
         </ul>
-        <h3>Measurement</h3>
-        <p><b>APT</b> = angle between the ASIS–PSIS line and the calibrated horizontal (positive = anterior tilt, ASIS lower than PSIS). This matches the APECS lateral pelvis angle. The GT marker helps label the stickers automatically and defines the top of the thigh segment (femur inclination); it does not enter the APT formula.</p>
-        <h3>AI pipeline</h3>
-        <p>BlazePose (MediaPipe) finds the person, removes the background with its segmentation mask and locates the pelvic region. Green stickers are then detected by colour and shape inside that region. The AI never moves a detected sticker — the palpated sticker is the ground truth.</p>
+        <h3>Angle</h3>
+        <p>Pelvic tilt = angle of the ASIS–PSIS line from horizontal. Positive = anterior tilt. Same definition as the APECS pelvis angle.</p>
       </div>
-      <div class="credit"><img src="icons/logo.svg" alt="">App by <b>Dr. Syeda Khadija</b></div>
     </section>
   </main>
 
-  <nav class="bottomnav" aria-label="Workflow">
-    <button data-goto="patient"><span class="ni">①</span><span>Patient</span></button>
-    <button data-goto="capture"><span class="ni">②</span><span>Capture</span></button>
-    <button data-goto="review"><span class="ni">③</span><span>Review</span></button>
-    <button data-goto="calibrate"><span class="ni">④</span><span>Calibrate</span></button>
-    <button data-goto="results"><span class="ni">⑤</span><span>Results</span></button>
-    <button data-goto="records"><span class="ni">☰</span><span>Patients</span></button>
-    <button data-goto="validation"><span class="ni">📊</span><span>Validity</span></button>
+  <!-- ============ bottom: session progress bar ============ -->
+  <nav class="stepbar" id="stepbar" aria-label="Session progress" hidden>
+    <button data-goto="patient"><span class="dot">1</span><span>Patient</span></button>
+    <button data-goto="capture"><span class="dot">2</span><span>Photo</span></button>
+    <button data-goto="review"><span class="dot">3</span><span>Markers</span></button>
+    <button data-goto="calibrate"><span class="dot">4</span><span>Level</span></button>
+    <button data-goto="results"><span class="dot">5</span><span>Result</span></button>
   </nav>
 
-  <!-- AI analysis progress (Screen 3) -->
+  <!-- ============ bottom: app bar ============ -->
+  <nav class="appnav" aria-label="App">
+    <button data-goto="home"><svg><use href="#i-home"/></svg><span>Home</span></button>
+    <button data-goto="records"><svg><use href="#i-users"/></svg><span>Patients</span></button>
+    <button data-goto="validation"><svg><use href="#i-check"/></svg><span>Validity</span></button>
+    <button data-goto="settings"><svg><use href="#i-settings"/></svg><span>Settings</span></button>
+  </nav>
+
+  <!-- analysis progress -->
   <div class="overlay" id="progress" hidden>
     <div class="progress-card" role="status" aria-live="polite">
       <div class="spinner"></div>
-      <h2>AI analysis</h2>
+      <h2>Analysing photo</h2>
       <ol class="steps" id="progressSteps">
-        <li data-step="pose">Running AI pose model</li>
-        <li data-step="seg">Segmenting person</li>
-        <li data-step="roi">Isolating pelvic ROI</li>
-        <li data-step="detect">Detecting markers</li>
-        <li data-step="label">Labeling</li>
+        <li data-step="pose">Finding the body</li>
+        <li data-step="seg">Separating background</li>
+        <li data-step="roi">Locating the pelvis</li>
+        <li data-step="detect">Finding stickers</li>
+        <li data-step="label">Labelling markers</li>
       </ol>
       <p class="muted small" id="progressNote"></p>
+    </div>
+  </div>
+
+  <!-- bottom sheet (Save / Share / Tools) -->
+  <div class="sheet-wrap" id="sheet" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-grab"></div>
+      <div class="sheet-title" id="sheetTitle"></div>
+      <div class="sheet-body" id="sheetBody"></div>
+      <button class="btn ghost block" id="sheetClose">Close</button>
     </div>
   </div>
 
