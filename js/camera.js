@@ -52,11 +52,25 @@ export function stopCamera() {
  * rollDeg is the suggested Calibration_Deg (positive = phone rotated counter-clockwise,
  * which tilts a real horizontal clockwise in the photo).
  */
-export async function startLevel(cb) {
+/**
+ * iPhone/iPad: motion-sensor permission may ONLY be requested directly inside a tap (before any
+ * `await`), otherwise iOS refuses silently. Call this first thing in the tap handler.
+ * Returns a promise of true (allowed / not needed) or false.
+ */
+let motionPerm = null;
+export function requestMotionPermission() {
+  if (typeof DeviceOrientationEvent === 'undefined') return Promise.resolve(false);
+  if (typeof DeviceOrientationEvent.requestPermission !== 'function') return Promise.resolve(true);
+  motionPerm = DeviceOrientationEvent.requestPermission().then(r => r === 'granted').catch(() => false);
+  return motionPerm;
+}
+
+export async function startLevel(cb, permission) {
   stopLevel();
   if (typeof DeviceOrientationEvent === 'undefined') { cb(null, null); return false; }
   if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-    try { if ((await DeviceOrientationEvent.requestPermission()) !== 'granted') { cb(null, null); return false; } } catch { cb(null, null); return false; }
+    const ok = await (permission || motionPerm || Promise.resolve(false));
+    if (!ok) { cb(null, null); return false; }
   }
   orientationHandler = (e) => {
     if (e.beta === null || e.gamma === null) { cb(null, null); return; }

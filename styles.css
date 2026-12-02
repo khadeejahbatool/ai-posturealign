@@ -767,3 +767,5 @@ main > .screen:not([hidden]), body.in-session main > .screen:not([hidden]) { ove
 /* v2.5.1: update banner sits above everything, just below the top bar */
 .banner { position: fixed; left: 12px; right: 12px; top: calc(var(--top-h) + env(safe-area-inset-top) + 6px); z-index: 60; margin: 0; border-radius: 16px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
 .banner[hidden] { display: none; }
+
+.level-readout.tap { pointer-events: auto; cursor: pointer; background: rgba(255,107,87,.9); }

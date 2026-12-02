@@ -8,7 +8,7 @@
 import { computeAll, computeAlign, fmt2, round2, dist, referenceLineOffset, RAD } from './geometry.js';
 import { detectRobust, detectPair, PAIR_ROLES, maskLooksValid, sampleColor, ROLES, DEFAULT_HSV } from './markers.js';
 import { initPose, runPose, buildPersonMask, maskToCanvas, computeROI, estimateFacing, poseInfo, TASKS_VISION_VERSION } from './pose.js';
-import { startCamera, stopCamera, startLevel, stopLevel, captureFrame, loadImageFile } from './camera.js';
+import { startCamera, stopCamera, startLevel, stopLevel, captureFrame, loadImageFile, requestMotionPermission } from './camera.js';
 import { Viewer } from './viewer.js';
 import * as store from './storage.js';
 import * as ex from './export.js';
@@ -517,6 +517,8 @@ function captureError(msg) {
 function initCapture() {
   $('#openCameraBtn').onclick = async () => {
     if (!state.checklistOK) { showChecklistConfirm(); return; }
+    // must run inside the tap, before any await (iPhone motion-sensor permission)
+    const motion = requestMotionPermission();
     $('#captureError').hidden = true;
     $('#cameraView').hidden = false;
     try {
@@ -527,7 +529,7 @@ function initCapture() {
       captureError(e.message);
       return;
     }
-    const ok = await startLevel((roll) => {
+    const onLevel = (roll) => {
       const line = $('#levelLine'), ro = $('#levelReadout');
       if (roll === null) { ro.textContent = 'Level sensor unavailable'; return; }
       const good = Math.abs(roll) <= 1;
@@ -535,8 +537,19 @@ function initCapture() {
       line.style.transform = `rotate(${roll.toFixed(2)}deg)`;
       line.classList.toggle('ok', good); ro.classList.toggle('ok', good);
       ro.textContent = Math.abs(roll) > 45 ? 'Hold the phone in portrait' : `Tilt ${roll >= 0 ? '+' : ''}${roll.toFixed(1)}°${good ? '  ✓ level' : ''}`;
-    });
-    if (!ok) $('#levelReadout').textContent = 'Level sensor unavailable';
+    };
+    const ok = await startLevel(onLevel, motion);
+    if (!ok) {
+      // a tap on the message asks again (the request must come from a tap)
+      const ro = $('#levelReadout');
+      ro.textContent = 'Level sensor off — tap here to allow';
+      ro.classList.add('tap');
+      ro.onclick = async () => {
+        const p = requestMotionPermission();
+        if (await startLevel(onLevel, p)) { ro.classList.remove('tap'); ro.onclick = null; ro.textContent = 'Level sensor…'; }
+        else ro.textContent = 'Motion access blocked — close and reopen the app, then allow "Motion & Orientation"';
+      };
+    }
   };
   $('#closeCameraBtn').onclick = closeCamera;
   $('#shutterBtn').onclick = async () => {
