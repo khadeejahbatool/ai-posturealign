@@ -6,7 +6,7 @@
  * are calculated.
  */
 
-import { appAPT, trialOf, num } from './validation.js';
+import { appAPT, trialOf, num, measureOf, examinerOf, appAlign, apecsOf } from './validation.js';
 
 export const patientKey = id => String(id ?? '').trim().toLowerCase();
 const SESSIONS = ['Pre', 'Post'];
@@ -40,10 +40,26 @@ export function buildPatients(records, { loaLimit = 3, mdc95 = NaN } = {}) {
     p.last = p.records[p.records.length - 1].Timestamp;
     const named = [...p.records].reverse().find(r => String(r.Patient_Name || '').trim());
     p.name = named ? String(named.Patient_Name).trim() : '';
-    p.side = p.records[p.records.length - 1].Side;
+    const lat = p.records.filter(r => measureOf(r) === 'APT');
+    p.side = (lat.length ? lat[lat.length - 1] : p.records[p.records.length - 1]).Side;
     p.sessions = {};
+    const main = p.records.filter(r => measureOf(r) === 'APT' && examinerOf(r) === 1);
+    // frontal alignment (ASIS / PSIS): latest Trial 1 / Trial 2 per session, Examiner 1
+    p.align = {};
+    for (const m of ['ASIS', 'PSIS']) {
+      for (const s of SESSIONS) {
+        const rs = p.records.filter(r => measureOf(r) === m && examinerOf(r) === 1 && r.Session === s);
+        if (!rs.length) continue;
+        const t1s = rs.filter(r => trialOf(r) === 1), t2s = rs.filter(r => trialOf(r) === 2);
+        const t1 = t1s[t1s.length - 1] || null, t2 = t2s[t2s.length - 1] || null;
+        const app = t1 ? appAlign(t1) : NaN, apecs = t1 ? apecsOf(t1) : NaN;
+        const diffApecs = Math.abs(app) - apecs;
+        (p.align[m] = p.align[m] || {})[s] = { t1, t2, app, apecs, diffApecs, retest: t2 ? appAlign(t2) : NaN,
+          apecsWithin: Number.isFinite(diffApecs) ? Math.abs(diffApecs) <= loaLimit : null };
+      }
+    }
     for (const s of SESSIONS) {
-      const rs = p.records.filter(r => r.Session === s);
+      const rs = main.filter(r => r.Session === s);
       if (!rs.length) continue;
       const t1s = rs.filter(r => trialOf(r) === 1), t2s = rs.filter(r => trialOf(r) === 2);
       const t1 = t1s[t1s.length - 1] || null, t2 = t2s[t2s.length - 1] || null;

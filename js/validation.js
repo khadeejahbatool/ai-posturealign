@@ -17,6 +17,19 @@ export const num = v => (v === '' || v === null || v === undefined || !Number.is
 export const trialOf = r => (+r.Trial === 2 ? 2 : 1);
 /** App APT at full precision (falls back to the rounded CSV value). */
 export const appAPT = r => (r.Full && Number.isFinite(r.Full.apt) ? r.Full.apt : num(r.Calibrated_APT_Deg));
+/** What a record measures: 'APT' (side photo, default for older records), 'ASIS' (front) or 'PSIS' (back). */
+export const measureOf = r => (r.Measure === 'ASIS' || r.Measure === 'PSIS' ? r.Measure : 'APT');
+/** Examiner 1 (default) or 2. */
+export const examinerOf = r => (+r.Examiner_No === 2 ? 2 : 1);
+/** Signed frontal alignment (+ = right side higher). */
+export const appAlign = r => (r.Full && Number.isFinite(r.Full.align) ? r.Full.align : num(r.Alignment_Deg));
+/** The value compared with APECS: APT, or the size of the alignment angle (APECS shows it without a side). */
+export const appValue = r => (measureOf(r) === 'APT' ? appAPT(r) : Math.abs(appAlign(r)));
+/** Value used for repeat comparisons (signed). */
+export const appSigned = r => (measureOf(r) === 'APT' ? appAPT(r) : appAlign(r));
+export const apecsField = r => (measureOf(r) === 'APT' ? 'APECS_APT_Deg' : 'APECS_Align_Deg');
+export const apecsOf = r => num(r[apecsField(r)]);
+export const MEASURE_NAMES = { APT: 'Pelvic tilt (APT)', ASIS: 'ASIS alignment', PSIS: 'PSIS alignment' };
 /**
  * Agreement measures that exist from the FIRST patient (n ≥ 1):
  * mean difference (bias), mean / max absolute difference, number and % of patients
@@ -36,13 +49,13 @@ export function basicAgreement(A, B, loaLimit) {
   };
 }
 
-const key = r => `${String(r.Patient_ID).trim().toLowerCase()}|${r.Session}`;
+const key = r => `${String(r.Patient_ID).trim().toLowerCase()}|${r.Session}|${measureOf(r)}`;
 
-/** Latest record per Patient_ID + Session for one trial. */
-function latestPerKey(records, trial) {
+/** Latest record per Patient_ID + Session + measure for one trial and one examiner. */
+function latestPerKey(records, trial, examiner = 1) {
   const m = new Map();
   for (const r of records) {
-    if (trialOf(r) !== trial) continue;
+    if (trialOf(r) !== trial || examinerOf(r) !== examiner) continue;
     const k = key(r);
     if (!m.has(k) || (m.get(k).Timestamp || '') < (r.Timestamp || '')) m.set(k, r);
   }
@@ -106,14 +119,17 @@ function statsSentence(s, loaLimit) {
  * @param {{loaLimit?: number, target?: number}} opts
  */
 export function buildValidation(records, { loaLimit = 3, target = 30, iccMin = 0.75 } = {}) {
-  const t1 = latestPerKey(records, 1), t2 = latestPerKey(records, 2);
-  const trial1 = [...t1.values()];
+  const t1 = latestPerKey(records, 1, 1), t2 = latestPerKey(records, 2, 1), e2 = latestPerKey(records, 1, 2);
+  const trial1All = [...t1.values()];
+  const trial1 = trial1All.filter(r => measureOf(r) === 'APT');
 
   const defs = [
-    { id: 'apecs', label: 'AI app vs APECS', nA: 'AI app', nB: 'APECS', a: appAPT, b: r => num(r.APECS_APT_Deg) },
+    { id: 'apecs', m: 'APT', label: 'AI app vs APECS', nA: 'AI app', nB: 'APECS', a: appAPT, b: r => num(r.APECS_APT_Deg) },
+    { id: 'apecs-asis', m: 'ASIS', label: 'ASIS alignment: app vs APECS', nA: 'AI app', nB: 'APECS', a: appValue, b: apecsOf },
+    { id: 'apecs-psis', m: 'PSIS', label: 'PSIS alignment: app vs APECS', nA: 'AI app', nB: 'APECS', a: appValue, b: apecsOf },
   ];
   const pairs = defs.map(d => {
-    const rows = trial1.filter(r => Number.isFinite(d.a(r)) && Number.isFinite(d.b(r)));
+    const rows = trial1All.filter(r => measureOf(r) === d.m && Number.isFinite(d.a(r)) && Number.isFinite(d.b(r)));
     const A = rows.map(d.a), B = rows.map(d.b);
     const st = stage(rows.length, target);
     const basic = basicAgreement(A, B, loaLimit);
@@ -125,7 +141,7 @@ export function buildValidation(records, { loaLimit = 3, target = 30, iccMin = 0
 
   // test–retest
   const relRows = [];
-  for (const [k, r1] of t1) if (t2.has(k)) relRows.push([r1, t2.get(k)]);
+  for (const [k, r1] of t1) if (measureOf(r1) === 'APT' && t2.has(k)) relRows.push([r1, t2.get(k)]);
   const RA = relRows.map(([a]) => appAPT(a)), RB = relRows.map(([, b]) => appAPT(b));
   const rst = stage(relRows.length, target);
   const rbasic = basicAgreement(RA, RB, loaLimit);
@@ -138,6 +154,25 @@ export function buildValidation(records, { loaLimit = 3, target = 30, iccMin = 0
       ? `Test–retest reliability — ${rst.text}: ${statsSentence(rstats, loaLimit)} A pre–post change larger than ${f2(rstats.mdc95)}° (MDC95) exceeds measurement error.`
       : `Test–retest reliability — ${rst.text}. Save a Trial 2 photo (repeat after re-positioning) for the same Patient ID and session.`,
   };
+
+  // further reliability: ASIS / PSIS test–retest, and inter-rater (Examiner 1 vs Examiner 2, Trial 1)
+  const relFor = (id, label, nA, nB, m, other) => {
+    const rows = [];
+    for (const [k, r1] of t1) if (measureOf(r1) === m && other.has(k)) rows.push([r1, other.get(k)]);
+    const A = rows.map(([a]) => appSigned(a)), B = rows.map(([, b]) => appSigned(b));
+    const st = stage(rows.length, target);
+    const b0 = basicAgreement(A, B, loaLimit);
+    const stats = rows.length >= 3 ? { ...agreement(A, B), ...b0 } : b0;
+    return { id, label, nA, nB, A, B, ids: rows.map(([a]) => a.Patient_ID), stats, stage: st, verdict: conclude(stats, loaLimit, iccMin),
+      sentence: rows.length >= 3 ? `${label} — ${st.text}: ${statsSentence(stats, loaLimit)}` : `${label} — ${st.text}.` };
+  };
+  const moreRel = [
+    relFor('retest-asis', 'ASIS alignment: Trial 1 vs Trial 2', 'Trial 1', 'Trial 2', 'ASIS', t2),
+    relFor('retest-psis', 'PSIS alignment: Trial 1 vs Trial 2', 'Trial 1', 'Trial 2', 'PSIS', t2),
+    relFor('inter-apt', 'Inter-rater APT (Examiner 1 vs 2)', 'Examiner 1', 'Examiner 2', 'APT', e2),
+    relFor('inter-asis', 'Inter-rater ASIS alignment (Examiner 1 vs 2)', 'Examiner 1', 'Examiner 2', 'ASIS', e2),
+    relFor('inter-psis', 'Inter-rater PSIS alignment (Examiner 1 vs 2)', 'Examiner 1', 'Examiner 2', 'PSIS', e2),
+  ];
 
   // AI detection performance (all analyses, both trials)
   const nAll = records.length;
@@ -162,7 +197,8 @@ export function buildValidation(records, { loaLimit = 3, target = 30, iccMin = 0
 
   return {
     loaLimit, target, iccMin, totalRecords: nAll, participants: trial1.length,
-    pairs, reliability, detection, headline,
-    report: [...pairs.filter(p => p.stats.n >= 3).map(p => p.sentence), reliability.sentence, detection.sentence],
+    pairs, reliability, moreRel, detection, headline,
+    report: [...pairs.filter(p => p.stats.n >= 3).map(p => p.sentence), reliability.sentence,
+      ...moreRel.filter(p => p.stats.n >= 3).map(p => p.sentence), detection.sentence],
   };
 }

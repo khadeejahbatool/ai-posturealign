@@ -386,11 +386,19 @@ export function detectMarkers(o) {
     if (tinyBlob) c.circularity = Math.max(c.circularity, 0.75);
     c.reject = !c.sizeOK ? 'size' : (!o.tiny && c.colorScore < MIN_COLOUR) ? 'colour' : tinyBlob ? null : c.circularity < SHAPE.minCirc ? 'circularity' : (aspect < SHAPE.minAspect || aspect > SHAPE.maxAspect) ? 'aspect' : null;
     if (c.reject) { rejected[c.reject]++; }
-    c.score = confidenceFor(c, null, ctx);
+    c.score = confidenceFor(c, null, o.pairMode ? null : ctx);
     candidates.push(c);
   }
 
   const valid = candidates.filter(c => !c.reject).sort((a, b) => b.score - a.score);
+  if (o.pairMode) {
+    const share = bodyPixels ? greenOnBody / bodyPixels : 0;
+    return {
+      candidates, valid, roi,
+      stats: { hsvPixels, maskedOut, components: count, valid: valid.length, rejected, expectedArea, markerColourShare: share },
+      clothingMatches: share > CLOTHING_SHARE, ms: now() - t0,
+    };
+  }
   const top = valid.slice(0, 8);
   // Second chance: if fewer than 3 blobs pass the shape/size filters, consider the rejected green
   // blobs (best score first) before falling back to an estimated position. They are flagged.
@@ -668,3 +676,169 @@ export function sampleColor(image, x, y, radius = 6) {
 }
 
 function now() { return (typeof performance !== 'undefined' ? performance : Date).now(); }
+
+
+/* ------------------------------------------------------------------------ */
+/* Front / back photos: two stickers (right + left ASIS, or right + left PSIS) */
+/* ------------------------------------------------------------------------ */
+
+/** Roles in a front or back photo: the patient's Right and Left landmark. */
+export const PAIR_ROLES = ['R', 'L'];
+
+/**
+ * Plausible geometry, relative to the AI hip landmarks:
+ *   sep = sticker distance / hip-landmark distance;  sup = height above the hip line / L.
+ * ASIS lie about as far apart as the hip landmarks; PSIS are closer together (sacrum).
+ */
+export const PAIR_PRIOR = {
+  front: { sepMin: 0.55, sepMax: 2.6, supMin: -0.35, supMax: 0.7, maxTilt: 15 },
+  back: { sepMin: 0.2, sepMax: 1.6, supMin: -0.35, supMax: 0.7, maxTilt: 15 },
+};
+
+/** Front photo: patient's right is on the image left. Back photo: patient's right is on the image right. */
+export function labelPair(a, b, view) {
+  const [left, right] = a.x <= b.x ? [a, b] : [b, a];
+  return view === 'front' ? { R: left, L: right } : { R: right, L: left };
+}
+
+/** Geometric problems of a candidate pair (empty list = plausible). */
+export function pairProblems(R, L, ctx, view) {
+  const probs = [];
+  const pr = PAIR_PRIOR[view] || PAIR_PRIOR.front;
+  const dx = Math.abs(R.x - L.x), dy = R.y - L.y;
+  if (dx < 1) { probs.push('stickers are on top of each other'); return probs; }
+  const tilt = Math.abs(Math.atan2(dy, dx)) * 180 / Math.PI;
+  if (tilt > pr.maxTilt) probs.push(`line between the stickers is tilted ${tilt.toFixed(0)}° (> ${pr.maxTilt}°)`);
+  if (ctx && ctx.hipW > 0) {
+    const sep = Math.hypot(dx, dy) / ctx.hipW;
+    if (sep < pr.sepMin || sep > pr.sepMax) probs.push('distance between the stickers does not fit the pelvis width');
+    const sup = (ctx.mid.y - (R.y + L.y) / 2) / ctx.L;
+    if (sup < pr.supMin || sup > pr.supMax) probs.push('stickers are not at pelvis height');
+    const off = Math.abs((R.x + L.x) / 2 - ctx.mid.x) / ctx.hipW;
+    if (off > 0.6) probs.push('stickers are not centred on the body');
+  }
+  return probs;
+}
+
+/** Estimated position (pose prior) of a missing sticker. */
+export function pairEstimate(role, ctx, view, roi) {
+  if (ctx && ctx.rHip && ctx.lHip) {
+    const hip = role === 'R' ? ctx.rHip : ctx.lHip;
+    const up = 0.15 * ctx.L;
+    if (view === 'front') {
+      const out = Math.sign(hip.x - ctx.mid.x) * 0.1 * ctx.hipW;
+      return { x: hip.x + out, y: hip.y - up };
+    }
+    return { x: ctx.mid.x + (hip.x - ctx.mid.x) * 0.55, y: hip.y - up };
+  }
+  const cx = roi.x + roi.w / 2, cy = roi.y + roi.h * 0.45, d = roi.w * (view === 'front' ? 0.22 : 0.12);
+  const rightOnImageLeft = view === 'front';
+  return { x: cx + ((role === 'R') === rightOnImageLeft ? -d : d), y: cy };
+}
+
+function pairScore(R, L, ctx) {
+  let s = (R.score + L.score) / 2;
+  const sz = Math.min(R.area, L.area) / Math.max(R.area, L.area);
+  s *= 0.75 + 0.25 * Math.sqrt(sz);
+  if (ctx && ctx.hipW > 0) {
+    const off = Math.abs((R.x + L.x) / 2 - ctx.mid.x) / ctx.hipW;
+    s *= Math.exp(-(off * off) / (2 * 0.3 * 0.3));
+  }
+  return s;
+}
+
+/** One colour pass for a pair. */
+function detectPairOnce(o, hsv, tiny) {
+  const ctx = o.pair && o.pair.mid ? o.pair : null;
+  const base = detectMarkers({ ...o, hsv, tiny, pairMode: true, side: 'L', pose: ctx ? { hip: ctx.mid, L: ctx.L } : null });
+  const view = o.view === 'back' ? 'back' : 'front';
+  let pool = base.valid.slice(0, 10);
+  if (pool.length < 2) {
+    const minAbs = tiny ? 3 : 12;
+    const rescue = base.candidates.filter(c => c.reject && c.reject !== 'colour' && c.area >= 2 * minAbs && c.aspect >= 0.25 && c.aspect <= 4 && c.circularity >= 0.35)
+      .sort((a, b) => b.score - a.score);
+    for (const c of rescue) { if (pool.length >= 4) break; c.rescued = true; pool.push(c); }
+  }
+  let best = null, rejectedPair = null;
+  for (let i = 0; i < pool.length; i++) {
+    for (let j = i + 1; j < pool.length; j++) {
+      const lab = labelPair(pool[i], pool[j], view);
+      const probs = pairProblems(lab.R, lab.L, ctx, view);
+      const sc = pairScore(lab.R, lab.L, ctx);
+      if (probs.length) { if (!rejectedPair || sc > rejectedPair.sc) rejectedPair = { lab, probs, sc }; continue; }
+      if (!best || sc > best.sc) best = { lab, sc };
+    }
+  }
+  const markers = {}, warnings = [];
+  if (best) {
+    for (const k of PAIR_ROLES) {
+      const c = best.lab[k];
+      markers[k] = { x: c.x, y: c.y, conf: Math.min(1, c.score) * (c.rescued ? 0.75 : 1), source: 'auto', candId: c.id };
+    }
+  } else {
+    // at most one sticker can be trusted: keep the best single blob on the side it is closest to
+    const single = pool.length ? pool[0] : null;
+    let used = null;
+    if (single && ctx) {
+      const eR = pairEstimate('R', ctx, view, base.roi), eL = pairEstimate('L', ctx, view, base.roi);
+      const dR = Math.hypot(single.x - eR.x, single.y - eR.y), dL = Math.hypot(single.x - eL.x, single.y - eL.y);
+      if (Math.min(dR, dL) < 0.6 * ctx.hipW) used = dR <= dL ? 'R' : 'L';
+    }
+    for (const k of PAIR_ROLES) {
+      if (k === used) markers[k] = { x: single.x, y: single.y, conf: Math.min(1, single.score) * 0.8, source: 'auto', candId: single.id };
+      else { const e = pairEstimate(k, ctx, view, base.roi); markers[k] = { x: e.x, y: e.y, conf: 0, source: 'estimated' }; }
+    }
+    if (rejectedPair) warnings.push('Two green spots were found but they do not fit the pelvis (' + rejectedPair.probs.join('; ') + '). Drag each marker onto its sticker.');
+  }
+  const accepted = PAIR_ROLES.filter(k => markers[k].source === 'auto').length;
+  return { ...base, markers, accepted, warnings, view };
+}
+
+/**
+ * Detect the two stickers of a front (ASIS) or back (PSIS) photo.
+ * o: as detectMarkers, plus o.view ('front' | 'back') and o.pair = { mid, rHip, lHip, hipW, L } from the pose.
+ * Standard colour pass → low-light pass → small-photo pass; with and without the body outline.
+ */
+export function detectPair(o) {
+  const base = { ...DEFAULT_HSV, ...(o.hsv || {}) };
+  const passes = [['standard', base, false]];
+  const ll = lowLightHsv(base);
+  if (ll) passes.push(['low-light', ll, false]);
+  if (o.lowRes) passes.push(['small-photo', { hMin: Math.max(base.hMin, 90), hMax: Math.min(base.hMax, 160), sMin: Math.min(base.sMin, 0.2), vMin: Math.min(base.vMin, 0.12), minExcess: 6 }, true]);
+  let best = null, ms = 0;
+  for (const mask of o.personMask ? [o.personMask, null] : [null]) {
+    for (const [name, hsv, tiny] of passes) {
+      const r = detectPairOnce({ ...o, personMask: mask }, hsv, tiny);
+      ms += r.ms;
+      r.pass = name; r.hsvUsed = hsv; r.maskFallback = !!o.personMask && !mask;
+      if (r.clothingMatches && name !== 'standard') continue;
+      if (!best || r.accepted > best.accepted) best = r;
+      if (best.accepted === 2) break;
+    }
+    if (best && best.accepted === 2) break;
+  }
+  best.ms = ms;
+  if (best.pass === 'low-light') best.warnings.unshift('Dark/dim green stickers detected with the automatic low-light colour pass. Please verify the marker positions.');
+  if (best.pass === 'small-photo') {
+    best.warnings.unshift('Small/low-resolution photo: tiny stickers were detected with the small-photo pass. Please verify every marker position.');
+    for (const k of PAIR_ROLES) if (best.markers[k].source === 'auto') best.markers[k].conf = Math.min(best.markers[k].conf, 0.59);
+  }
+  if (best.clothingMatches) {
+    best.warnings.push(`The clothing has the marker colour (${Math.round(100 * best.stats.markerColourShare)}% of the pelvic area) — check both markers carefully.`);
+    for (const k of PAIR_ROLES) {
+      if (best.markers[k].source === 'auto' && best.markers[k].conf < 0.6) {
+        const e = pairEstimate(k, o.pair && o.pair.mid ? o.pair : null, best.view, best.roi);
+        best.markers[k] = { x: e.x, y: e.y, conf: 0, source: 'estimated' };
+      }
+    }
+    best.accepted = PAIR_ROLES.filter(k => best.markers[k].source === 'auto').length;
+  }
+  const missing = PAIR_ROLES.filter(k => best.markers[k].source === 'estimated');
+  if (missing.length) best.warnings.push(`Only ${2 - missing.length} sticker(s) found — ${missing.map(k => (k === 'R' ? 'Right' : 'Left')).join(' and ')} placed at an estimated position. Drag it onto the sticker.`);
+  for (const k of PAIR_ROLES) {
+    const m = best.markers[k];
+    if (m.source === 'auto' && m.conf < 0.6) warnings_push(best, `Low confidence for the ${k === 'R' ? 'right' : 'left'} sticker (${Math.round(m.conf * 100)}%) — please verify.`);
+  }
+  return best;
+}
+function warnings_push(r, w) { r.warnings.push(w); }

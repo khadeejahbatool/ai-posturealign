@@ -162,3 +162,35 @@ export function computeAll({ markers, calDeg, width, height, side, knee }) {
   out.interpretation = interpretAPT(out.apt);
   return out;
 }
+
+
+/**
+ * Frontal-plane alignment (ASIS horizontal alignment from a front photo, PSIS horizontal
+ * alignment from a back photo): angle of the line joining the right and left sticker
+ * from TRUE horizontal (after the same level correction as APT).
+ *
+ *   deg = atan2( y'_L − y'_R , | x'_R − x'_L | ) × 180/π
+ *
+ * y grows downward, so deg > 0 means the RIGHT landmark is higher; deg < 0 the LEFT is higher.
+ */
+export function computeAlignment(R, L) {
+  return Math.atan2(L.y - R.y, Math.abs(R.x - L.x)) * RAD;
+}
+
+export function higherSide(deg) {
+  if (!Number.isFinite(deg)) return '';
+  if (Math.abs(deg) < 0.005) return 'Level';
+  return deg > 0 ? 'Right' : 'Left';
+}
+
+export function computeAlign({ markers, calDeg, width, height }) {
+  const raw = { R: markers.R, L: markers.L };
+  if (!raw.R || !raw.L) return null;
+  const cal = calibratePoints(raw, calDeg, width, height);
+  const deg = computeAlignment(cal.R, cal.L);
+  const side = higherSide(deg);
+  return {
+    raw, cal, deg, rawDeg: computeAlignment(raw.R, raw.L), abs: Math.abs(deg), higher: side,
+    interpretation: side === 'Level' ? 'Level' : `${side} side higher`,
+  };
+}

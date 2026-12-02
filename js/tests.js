@@ -13,7 +13,8 @@ import { buildValidation, conclude } from './validation.js';
 import { parseCSV, recordsFromCSV, mergePlan, recordsFromBackupJSON, recordKey, BACKUP_FORMAT } from './backup.js';
 import { toCSV } from './export.js';
 import { buildPatients, nextPatientId } from './patients.js';
-import { COLOUR_PRESETS, detectRobust, maskLooksValid } from './markers.js';
+import { COLOUR_PRESETS, detectRobust, maskLooksValid, detectPair, labelPair } from './markers.js';
+import { computeAlignment, computeAlign, higherSide } from './geometry.js';
 import { detectMarkers, detectMarkersAdaptive, rgbToHsv, labelComponents, traceContour, chainFeatures, sampleColor } from './markers.js';
 
 const approx = (a, b, tol) => Math.abs(a - b) <= tol;
@@ -375,6 +376,74 @@ export function runTests() {
     const s = scene('L');
     const c = sampleColor(s.image, s.truth.GT.x, s.truth.GT.y, 5);
     return check(c && c.suggested.hMin < c.mean.h && c.suggested.hMax > c.mean.h, c ? JSON.stringify(c.suggested) : 'null');
+  });
+
+
+  /* ---------------- Frontal alignment (ASIS / PSIS) ---------------- */
+  t('Alignment: level stickers → 0°', () => check(approx(computeAlignment({ x: 300, y: 400 }, { x: 500, y: 400 }), 0, 1e-9), 'ok'));
+  t('Alignment: right 10 px higher over 100 px → +5.71°, Right higher', () => {
+    const d = computeAlignment({ x: 300, y: 390 }, { x: 400, y: 400 });
+    return check(approx(d, 5.7106, 1e-3) && higherSide(d) === 'Right', f(d));
+  });
+  t('Alignment: left higher → negative, Left higher (front or back photo)', () => {
+    const d = computeAlignment({ x: 500, y: 410 }, { x: 300, y: 400 });
+    return check(d < 0 && higherSide(d) === 'Left', f(d));
+  });
+  t('Alignment: level correction removes a 3° camera tilt', () => {
+    // a truly level pair photographed with the camera rolled: Calibration_Deg = 3 → result 0
+    const c = { x: 400, y: 400 }, a = 3 / (180 / Math.PI);
+    const R = { x: c.x - 100 * Math.cos(a), y: c.y - 100 * Math.sin(a) }, L = { x: c.x + 100 * Math.cos(a), y: c.y + 100 * Math.sin(a) };
+    const r = computeAlign({ markers: { R, L }, calDeg: 3, width: 800, height: 800 });
+    return check(approx(r.deg, 0, 1e-6), f(r.deg));
+  });
+  t('Pair labelling: front photo → patient right on image left; back photo → image right', () => {
+    const a = { x: 300, y: 0 }, b = { x: 500, y: 0 };
+    const fr = labelPair(a, b, 'front'), bk = labelPair(a, b, 'back');
+    return check(fr.R === a && fr.L === b && bk.R === b && bk.L === a, 'ok');
+  });
+  const pairScene = (view, { yR = 400, yL = 404, omit = null, spot = null } = {}) => {
+    const W = 800, H = 800, data = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < W * H; i++) { data[i * 4] = 200; data[i * 4 + 1] = 205; data[i * 4 + 2] = 210; data[i * 4 + 3] = 255; }
+    const disc = (cx, cy, r, rgb) => { for (let y = Math.floor(cy - r - 1); y <= cy + r + 1; y++) for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++) if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r) { const k = (y * W + x) * 4; data[k] = rgb[0]; data[k + 1] = rgb[1]; data[k + 2] = rgb[2]; } };
+    for (let y = 150; y < 790; y++) for (let x = 250; x < 550; x++) { const k = (y * W + x) * 4; data[k] = 230; data[k + 1] = 190; data[k + 2] = 195; }
+    const sep = view === 'front' ? 170 : 80;
+    const xR = view === 'front' ? 400 - sep / 2 : 400 + sep / 2, xL = view === 'front' ? 400 + sep / 2 : 400 - sep / 2;
+    if (omit !== 'R') disc(xR + 0.3, yR + 0.4, 8, [40, 200, 70]);
+    if (omit !== 'L') disc(xL + 0.3, yL + 0.4, 8, [40, 200, 70]);
+    disc(120, 420, 9, [30, 160, 40]); // plant outside the body
+    if (spot) disc(spot[0], spot[1], 8, [40, 200, 70]);
+    const mw = 400, mh = 400, md = new Uint8Array(mw * mh);
+    for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) if (x * 2 >= 246 && x * 2 < 554 && y * 2 >= 146) md[y * mw + x] = 1;
+    const rHip = view === 'front' ? { x: 320, y: 460 } : { x: 480, y: 460 }, lHip = view === 'front' ? { x: 480, y: 460 } : { x: 320, y: 460 };
+    return {
+      o: { image: { width: W, height: H, data }, roi: { x: 150, y: 250, w: 500, h: 350 }, personMask: { width: mw, height: mh, data: md, sx: 0.5, sy: 0.5 },
+        view, stickerPct: 5, pair: { mid: { x: 400, y: 460 }, rHip, lHip, hipW: 160, L: 300 } },
+      truth: { R: { x: xR + 0.3, y: yR + 0.4 }, L: { x: xL + 0.3, y: yL + 0.4 } },
+    };
+  };
+  for (const view of ['front', 'back']) {
+    t(`Pair detection (${view}): both stickers found, ignores green plant, sub-pixel centres`, () => {
+      const { o, truth } = pairScene(view);
+      const d = detectPair(o);
+      const err = Math.max(...['R', 'L'].map(k => Math.hypot(d.markers[k].x - truth[k].x, d.markers[k].y - truth[k].y)));
+      return check(d.accepted === 2 && err < 0.6, `accepted ${d.accepted}, max err ${err.toFixed(2)} px`);
+    });
+  }
+  t('Pair detection: missing left sticker → estimated, never invented from a distractor', () => {
+    const { o } = pairScene('front', { omit: 'L' });
+    const d = detectPair(o);
+    return check(d.markers.R.source === 'auto' && d.markers.L.source === 'estimated', `R ${d.markers.R.source}, L ${d.markers.L.source}`);
+  });
+  t('Pair detection: spot far below the pelvis is not paired', () => {
+    const { o } = pairScene('front', { omit: 'L', spot: [480, 700] });
+    const d = detectPair(o);
+    return check(d.markers.L.source === 'estimated', `L ${d.markers.L.source}`);
+  });
+  t('Pair detection → alignment angle within 0.1° of truth', () => {
+    const { o, truth } = pairScene('back', { yR: 396, yL: 408 });
+    const d = detectPair(o);
+    const got = computeAlignment(d.markers.R, d.markers.L), want = computeAlignment(truth.R, truth.L);
+    return check(approx(got, want, 0.1), `got ${f(got)}, want ${f(want)}`);
   });
 
   return results;

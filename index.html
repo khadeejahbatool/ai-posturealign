@@ -29,6 +29,7 @@
       <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17.5" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.1 4.5 1.8 5 4.6"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.7 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.8 7.5-9.5V6z"/><path d="m8.5 12 2.5 2.5 4.8-5"/></symbol>
       <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.3.9a7.5 7.5 0 0 0-2.6-1.5L14 2.6h-4l-.5 2.4a7.5 7.5 0 0 0-2.6 1.5l-2.3-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.3-.9a7.5 7.5 0 0 0 2.6 1.5l.5 2.4h4l.5-2.4a7.5 7.5 0 0 0 2.6-1.5l2.3.9 2-3.4z"/></symbol>
+      <symbol id="i-guide" viewBox="0 0 24 24"><path d="M4 8.5A2 2 0 0 1 6 6.5h2l1.4-2h5.2l1.4 2h2a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9.2 13.2l2 2 3.8-4"/></symbol>
       <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9v.4"/><path d="M12 17.2v.1"/></symbol>
       <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.1"/></symbol>
       <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.8"/></symbol>
@@ -66,7 +67,7 @@
     <div class="top-title" id="pageTitle">Align AI</div>
     <div class="top-actions">
       <span id="offlineBadge" hidden>Caching…</span>
-      <button class="icon-btn" data-goto="protocol" aria-label="How to take the photo"><svg><use href="#i-help"/></svg></button>
+      <button class="icon-btn guide-btn" data-goto="protocol" aria-label="Photo guide"><svg><use href="#i-guide"/></svg></button>
     </div>
   </header>
 
@@ -113,26 +114,33 @@
         <datalist id="patientIds"></datalist>
         <p class="known" id="pKnown" hidden></p>
         <div class="field">
-          <span class="field-label">Session</span>
+          <span class="field-label">Measure</span>
+          <div class="measure-chips" role="group" aria-label="Measurements">
+            <label><input type="checkbox" name="measure" value="APT"><span><b>APT</b><small>side</small></span></label>
+            <label><input type="checkbox" name="measure" value="ASIS"><span><b>ASIS</b><small>front</small></span></label>
+            <label><input type="checkbox" name="measure" value="PSIS"><span><b>PSIS</b><small>back</small></span></label>
+          </div>
+        </div>
+        <div class="field duo">
           <div class="seg" role="radiogroup" aria-label="Session">
             <label><input type="radio" name="session" value="Pre"><span>Pre</span></label>
             <label><input type="radio" name="session" value="Post"><span>Post</span></label>
           </div>
-        </div>
-        <div class="field">
-          <span class="field-label">Side</span>
-          <div class="seg" role="radiogroup" aria-label="Side">
-            <label><input type="radio" name="side" value="L"><span>Left</span></label>
-            <label><input type="radio" name="side" value="R"><span>Right</span></label>
-          </div>
-          <p id="sideHint" hidden></p>
-        </div>
-        <div class="field">
-          <span class="field-label">Trial</span>
           <div class="seg" role="radiogroup" aria-label="Trial">
             <label><input type="radio" name="trial" value="1"><span>Trial 1</span></label>
             <label><input type="radio" name="trial" value="2"><span>Trial 2</span></label>
           </div>
+        </div>
+        <div class="field duo">
+          <div class="seg" role="radiogroup" aria-label="Side photographed" id="sideSeg">
+            <label><input type="radio" name="side" value="L"><span>Left side</span></label>
+            <label><input type="radio" name="side" value="R"><span>Right side</span></label>
+          </div>
+          <div class="seg" role="radiogroup" aria-label="Examiner">
+            <label><input type="radio" name="examinerNo" value="1"><span>Examiner 1</span></label>
+            <label><input type="radio" name="examinerNo" value="2"><span>Examiner 2</span></label>
+          </div>
+          <p id="sideHint" hidden></p>
         </div>
         <input id="pExaminer" type="hidden">
         <label>Notes
@@ -146,6 +154,7 @@
     <!-- ================= 2. CAPTURE ================= -->
     <section class="screen" id="screen-capture" data-title="Photo" hidden>
       <div id="captureChooser">
+        <div class="view-card" id="viewCard"></div>
         <button class="choice" id="openCameraBtn">
           <span class="choice-ic mint"><svg><use href="#i-camera"/></svg></span>
           <span class="choice-text"><b>Take photo</b><small>Use the camera with the level guide</small></span>
@@ -361,24 +370,33 @@
 
     <!-- ================= PROTOCOL ================= -->
     <section class="screen" id="screen-protocol" data-title="Photo guide" hidden>
-      <div class="card prose scroll-box">
-        <h3>Camera</h3>
-        <ul>
-          <li>Phone on a <b>level tripod</b>, <b>3 m</b> away, lens at <b>pelvis height</b>.</li>
-          <li>Side view: <b>Left lateral</b> = left side to the camera; <b>Right lateral</b> = right side.</li>
-          <li>Even light, no flash. Use the <b>original photo</b>, not a WhatsApp copy.</li>
-        </ul>
-        <h3>Stickers</h3>
-        <ul>
-          <li>Bright <b>green glitter</b> stickers on the palpated <b>ASIS</b>, <b>PSIS</b> and <b>greater trochanter</b>.</li>
-          <li>All three must be <b>visible</b> — lift the dupatta / kurta at the back.</li>
-        </ul>
-        <h3>Patient</h3>
-        <ul>
-          <li>Relaxed standing, weight on both feet, arms crossed in front.</li>
-        </ul>
-        <h3>Angle</h3>
-        <p>Pelvic tilt = angle of the ASIS–PSIS line from horizontal. Positive = anterior tilt. Same definition as the APECS pelvis angle.</p>
+      <div class="guide scroll-box">
+        <div class="g-sec mint"><h3><i>1</i>Room &amp; camera</h3><ul>
+          <li><b>Tripod at 2 m</b><span>Measure lens-to-patient with a tape; tape a mark on the floor.</span></li>
+          <li><b>Lens at pelvis height</b><span>Centre of the lens level with the ASIS / greater trochanter.</span></li>
+          <li><b>Phone level, grid on</b><span>Check the level bubble before each photo. A 2° tilt = 2° error.</span></li>
+          <li><b>1× lens, portrait, no zoom, no flash</b><span>Never the 0.5× wide lens. Same orientation every time.</span></li>
+          <li><b>Plumb line or floor line in the frame</b><span>Used for the level correction.</span></li>
+          <li><b>Plain background, even light</b><span>Nothing green near the patient; no window behind.</span></li></ul></div>
+        <div class="g-sec sky"><h3><i>2</i>Patient position</h3><ul>
+          <li><b>Barefoot</b><span>Shoes off.</span></li>
+          <li><b>Feet on the taped footprints</b><span>Hip-width apart, weight on both feet.</span></li>
+          <li><b>Natural stance</b><span>March 5 steps on the spot, stop, relax, breathe out. Don't say "stand straight".</span></li>
+          <li><b>Eyes on a wall mark at eye level</b><span>Head straight, chin neither up nor down.</span></li>
+          <li><b>Arms</b><span>Side photo: folded lightly across the chest. Front / back photo: hanging relaxed at the sides.</span></li></ul></div>
+        <div class="g-sec coral"><h3><i>3</i>Stickers</h3><ul>
+          <li><b>Green stickers on</b><span>Side photo: ASIS, PSIS, greater trochanter. Front photo: right + left ASIS. Back photo: right + left PSIS.</span></li>
+          <li><b>Thin, fitted layer only</b><span>Never on a loose kurta or dupatta.</span></li>
+          <li><b>Palpate standing, same examiner</b><span>Pull the fabric taut, stick, tape the fabric flat around it.</span></li>
+          <li><b>Kurta clipped at the sides, not knotted at the back</b><span>A knot hides and moves the PSIS sticker.</span></li>
+          <li><b>All stickers visible</b><span>Dupatta / shawl to the front; hair away from the PSIS.</span></li></ul></div>
+        <div class="g-sec purple"><h3><i>4</i>Taking the photos</h3><ul>
+          <li><b>Side photo (APT) exactly 90°</b><span>Patient's side square to the camera.</span></li>
+          <li><b>Front photo (ASIS), back photo (PSIS)</b><span>Patient turns on the footprints, square to the camera.</span></li>
+          <li><b>Trial 2</b><span>Patient steps away and repositions; repeat the photos.</span></li>
+          <li><b>Original photo only</b><span>No WhatsApp copies or screenshots.</span></li>
+          <li><b>Never accept "?" / Check markers</b><span>Drag the marker onto the sticker first.</span></li></ul></div>
+        <p class="g-key"><b>Key rule:</b> change nothing between Pre and Post — same room, tripod spot, height, clothing type, arm position and examiner.</p>
       </div>
     </section>
     <div class="subpage" id="subpage" hidden>
@@ -434,9 +452,7 @@
   <!-- long-press placement menu -->
   <div class="popmenu" id="placeMenu" hidden>
     <div class="pm-title">Place marker here</div>
-    <button data-place="ASIS">ASIS</button>
-    <button data-place="PSIS">PSIS</button>
-    <button data-place="GT">GT</button>
+    <div id="placeMenuBtns"></div>
     <button data-place="" class="muted">Cancel</button>
   </div>
 

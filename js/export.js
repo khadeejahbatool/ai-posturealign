@@ -6,11 +6,11 @@
 
 import { fmt2, round2, RAD } from './geometry.js';
 
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.5.0';
 export const APP_NAME = 'Align AI';
 export const APP_AUTHOR = 'Dr. Syeda Khadija Batool';
 
-export const COLORS = { ASIS: '#e8590c', PSIS: '#1971c2', GT: '#2f9e44', wedge: '#ff922b', ref: '#15aabf', femur: '#ae3ec9', roi: '#fab005' };
+export const COLORS = { ASIS: '#e8590c', PSIS: '#1971c2', GT: '#2f9e44', R: '#e03131', L: '#1971c2', wedge: '#ff922b', ref: '#15aabf', femur: '#ae3ec9', roi: '#fab005' };
 
 /** Required columns — exact order. */
 export const CSV_COLUMNS = [
@@ -20,6 +20,8 @@ export const CSV_COLUMNS = [
   'Raw_APT_Deg', 'APT_Deg_Integer', 'Femur_Incl_Deg', 'ASIS_Conf', 'PSIS_Conf', 'GT_Conf',
   'AI_Model', 'Inference_ms', 'Image_Width', 'Image_Height', 'APECS_APT_Deg',
   'AI_Hip_to_GT_px', 'Trial',
+  // v2.5: measure, examiner, frontal alignment (ASIS front photo / PSIS back photo)
+  'Measure', 'Examiner_No', 'Alignment_Deg', 'Alignment_Abs_Deg', 'Higher_Side', 'R_X', 'R_Y', 'L_X', 'L_Y', 'R_Conf', 'L_Conf', 'APECS_Align_Deg',
 ];
 
 /* ---------------- naming & time ---------------- */
@@ -60,7 +62,8 @@ function csvCell(v) {
 export function toCSV(records, opt = {}) {
   const cols = opt.names ? [...CSV_COLUMNS, 'Patient_Name'] : CSV_COLUMNS;
   const lines = [cols.join(',')];
-  for (const r of records) lines.push(cols.map(c => csvCell(r[c])).join(','));
+  const dflt = (r, c) => (c === 'Measure' ? (r.Measure || 'APT') : c === 'Examiner_No' ? (+r.Examiner_No === 2 ? 2 : 1) : r[c]);
+  for (const r of records) lines.push(cols.map(c => csvCell(dflt(r, c))).join(','));
   return '﻿' + lines.join('\r\n') + '\r\n';
 }
 
@@ -159,8 +162,82 @@ export function renderAnnotated(s, o = {}) {
   return c;
 }
 
+/** Front / back photo: right–left sticker line, true horizontal, angle wedge and labels. */
+function drawAlignAnnotations(ctx, s, o, u, W, H) {
+  const { R, L } = s.markers;
+  const res = s.res;
+  const cal = (s.calDeg || 0) / RAD;
+  const name = s.view === 'back' ? 'PSIS' : 'ASIS';
+  if (o.grid) {
+    ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 1 * u;
+    const step = 50 * u;
+    for (let x = 0; x < W; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 0; y < H; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    ctx.restore();
+  }
+  const d = Math.hypot(L.x - R.x, L.y - R.y) || 100 * u;
+  const ringR = Math.max(4 * u, Math.min(9 * u, d * 0.05));
+  // true horizontal through the higher sticker
+  const hi = R.y <= L.y ? R : L, lo = hi === R ? L : R;
+  ctx.save();
+  ctx.setLineDash([14 * u, 8 * u]); ctx.strokeStyle = COLORS.ref; ctx.lineWidth = 2 * u;
+  const Lh = Math.hypot(W, H);
+  ctx.beginPath(); ctx.moveTo(hi.x - Math.cos(cal) * Lh, hi.y - Math.sin(cal) * Lh); ctx.lineTo(hi.x + Math.cos(cal) * Lh, hi.y + Math.sin(cal) * Lh); ctx.stroke();
+  ctx.setLineDash([]);
+  // wedge between horizontal (toward the lower sticker) and the sticker line
+  const toLo = (Math.cos(cal) * (lo.x - hi.x) + Math.sin(cal) * (lo.y - hi.y)) >= 0 ? 0 : Math.PI;
+  const a0 = cal + toLo, a1 = Math.atan2(lo.y - hi.y, lo.x - hi.x);
+  let da = a1 - a0;
+  while (da > Math.PI) da -= 2 * Math.PI;
+  while (da < -Math.PI) da += 2 * Math.PI;
+  const rr = Math.max(20 * u, 0.6 * d);
+  ctx.beginPath(); ctx.moveTo(hi.x, hi.y); ctx.arc(hi.x, hi.y, rr, a0, a0 + da, da < 0); ctx.closePath();
+  ctx.fillStyle = 'rgba(255,146,43,0.45)'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(R.x, R.y); ctx.lineTo(L.x, L.y);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 4.5 * u; ctx.stroke();
+  ctx.strokeStyle = COLORS.wedge; ctx.lineWidth = 2.5 * u; ctx.stroke();
+  const mid = { x: (R.x + L.x) / 2, y: (R.y + L.y) / 2 };
+  if (res) label(ctx, `${name} ${fmt2(res.abs)}° · ${res.higher === 'Level' ? 'level' : res.higher + ' higher'}`, mid.x, Math.min(R.y, L.y) - 120 * u, u, COLORS.wedge, 20, 'center', mid);
+  for (const k of ['R', 'L']) {
+    const p = s.markers[k];
+    ctx.beginPath(); ctx.arc(p.x, p.y, ringR, 0, Math.PI * 2);
+    ctx.lineWidth = 2.5 * u; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.lineWidth = 1.5 * u; ctx.strokeStyle = COLORS[k]; ctx.stroke();
+    ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1.5, 1.5 * u), 0, Math.PI * 2); ctx.fillStyle = COLORS[k]; ctx.fill();
+    const out = Math.sign(p.x - mid.x) || (k === 'R' ? -1 : 1);
+    label(ctx, `${k === 'R' ? 'Right' : 'Left'} ${name}`, p.x + out * 60 * u, p.y + 60 * u, u, COLORS[k], 15, out > 0 ? 'left' : 'right', p);
+  }
+  ctx.restore();
+  if (s.patient) {
+    const lines = [
+      `Patient ${s.patient.id}  ·  ${s.patient.session}  ·  ${s.view === 'back' ? 'Back' : 'Front'} view`,
+      `${s.patient.dateText}`,
+      res ? `${name} alignment ${fmt2(res.abs)}° (${res.interpretation})  ·  Raw ${fmt2(Math.abs(res.rawDeg))}°` : '',
+      `Calibration ${fmt2(s.calDeg || 0)}°  ·  ${s.status || ''}`,
+    ].filter(Boolean);
+    ctx.save();
+    const fs = 15 * u;
+    ctx.font = `600 ${fs}px system-ui, sans-serif`;
+    const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 20 * u;
+    const h = lines.length * fs * 1.35 + 14 * u;
+    ctx.fillStyle = 'rgba(0,0,0,0.62)'; ctx.fillRect(10 * u, 10 * u, w, h);
+    ctx.fillStyle = '#fff';
+    lines.forEach((l, i) => ctx.fillText(l, 20 * u, 10 * u + 7 * u + fs * (i + 1) * 1.3 - 4 * u));
+    ctx.restore();
+  }
+  ctx.save();
+  const fs = 12 * u;
+  ctx.font = `${fs}px system-ui, sans-serif`;
+  const txt = `AI-assisted (MediaPipe Pose)  ·  ${APP_NAME} v${APP_VERSION} by ${APP_AUTHOR}`;
+  const tw = ctx.measureText(txt).width;
+  ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(W - tw - 26 * u, H - fs - 18 * u, tw + 16 * u, fs + 12 * u);
+  ctx.fillStyle = '#fff'; ctx.fillText(txt, W - tw - 18 * u, H - 12 * u);
+  ctx.restore();
+}
+
 /** Shared drawing (also used by the on-screen Results preview). */
 export function drawAnnotations(ctx, s, o, u, W, H) {
+  if (s.markers && s.markers.R && s.markers.L) return drawAlignAnnotations(ctx, s, o, u, W, H);
   const { ASIS, PSIS, GT } = s.markers;
   const res = s.res;
   const cal = (s.calDeg || 0) / RAD;
@@ -607,9 +684,34 @@ export function buildPatientReportPDF(data) {
   txt([`Patient ID ${data.id}`, data.side, data.examiner ? `Examiner ${data.examiner}` : ''].filter(Boolean).join('   |   '), M + 20, y + 15);
   y += 28;
 
-  // ---------- result cards
-  T(C_INK); font(11.5, true); txt('Anterior Pelvic Tilt (APT)', M, y); y += 4;
   const ss = data.sessions;
+  // ---------- frontal alignment strip (ASIS front photo, PSIS back photo)
+  const alignRows = (data.align || []).filter(a => a.Pre || a.Post);
+  const drawAlign = () => {
+    if (!alignRows.length) return;
+    T(C_INK); font(11.5, true); txt('Pelvic alignment (front / back photos)', M, y); y += 3;
+    const rowH = 9, hh = 6 + rowH * alignRows.length;
+    F(C_SOFT); doc.roundedRect(M, y, W, hh, 3, 3, 'F');
+    T(C_MUTED); font(7.5, true);
+    txt('Measure', M + 5, y + 4.5); txt('Pre', M + 70, y + 4.5); txt('Post', M + 128, y + 4.5);
+    alignRows.forEach((a, i) => {
+      const yy = y + 6 + rowH * i + 6;
+      T(C_INK); font(9, true); txt(a.name, M + 5, yy);
+      for (const [k, x] of [['Pre', M + 70], ['Post', M + 128]]) {
+        const v = a[k];
+        if (!v) { T(C_MUTED); font(9, false); txt('-', x, yy); continue; }
+        T(k === 'Post' ? C_POST : C_PRE); font(10, true); txt(`${fmt2(Math.abs(v.app))}\u00B0`, x, yy);
+        T(C_MUTED); font(7.5, false);
+        txt(`${v.higher}${Number.isFinite(v.apecs) ? `  |  APECS ${fmt2(v.apecs)}\u00B0` : ''}`, x + 15, yy);
+      }
+    });
+    y += hh + 7;
+  };
+  if (!ss.length) {
+    drawAlign();
+  }
+  // ---------- result cards
+  if (ss.length) { T(C_INK); font(11.5, true); txt('Anterior Pelvic Tilt (APT)', M, y); y += 4; }
   const gap = 6, cw = ss.length > 1 ? (W - gap) / 2 : W, ch = 40;
   ss.forEach((s, i) => {
     const x = M + i * (cw + gap), col = s.key === 'Post' ? C_POST : C_PRE;
@@ -628,8 +730,8 @@ export function buildPatientReportPDF(data) {
       txt(s.within ? `Agrees with APECS (within +/-${fmt2(data.loaLimit)}°)` : `Differs from APECS by more than ${fmt2(data.loaLimit)}°`, x + 6, y + 37.8);
     } else if (Number.isFinite(s.retest)) { T(C_MUTED); font(8, false); txt(`Trial 2: ${fmt2(s.retest)}°`, x + 6, y + 37.8); }
   });
-  y += ch + 5;
-  if (Number.isFinite(data.change)) {
+  if (ss.length) y += ch + 5;
+  if (ss.length && Number.isFinite(data.change)) {
     const good = data.change < 0;
     F(good ? [227, 248, 240] : C_SOFT); doc.roundedRect(M, y, W, 11, 3, 3, 'F');
     T(C_MUTED); font(9, true); txt('Change Pre -> Post', M + 5, y + 7.2);
@@ -640,8 +742,10 @@ export function buildPatientReportPDF(data) {
     txt(parts.join('   |   '), M + 64, y + 7.2);
     y += 18;
   } else y += 5;
+  if (ss.length) drawAlign();
 
   // ---------- graph 1: clinical scale
+  if (ss.length) {
   T(C_INK); font(11.5, true); txt('Where the patient sits on the scale', M, y); y += 9;
   const sx0 = M + 4, sx1 = PW - M - 4, sMin = -20, sMax = 40, X = v => sx0 + (Math.max(sMin, Math.min(sMax, v)) - sMin) / (sMax - sMin) * (sx1 - sx0);
   for (let v = sMin; v < sMax; v += 0.5) { F(scaleColour(v + 0.25)); doc.rect(X(v), y, X(v + 0.5) - X(v) + 0.15, 5, 'F'); }
@@ -655,18 +759,20 @@ export function buildPatientReportPDF(data) {
     font(8, true); T(col); txt(`${s.key} ${fmt2(s.apt)}°`, px, y - 4.8 - (ss.length > 1 && Math.abs(X(ss[0].apt) - X(ss[1].apt)) < 22 && i === 1 ? 4 : 0), { align: 'center' });
   });
   y += 22;
+  }
 
   // ---------- graph 2 (left): app vs APECS bars · photos (right)
   const footerTop = 279, vH = 30, vy = footerTop - 6 - vH;
-  const pics = ss.filter(s => s.img);
-  const gx = M, gw = pics.length ? 98 : W, gh = vy - 10 - (y + 8) - 8;
+  const pics = ss.length ? ss.filter(s => s.img) : (data.alignPhotos || []).slice(0, 4);
+  const gx = M, gw = !ss.length ? -8 : pics.length ? 98 : W, gh = vy - 10 - (y + 8) - 8;
+  if (ss.length) {
   T(C_INK); font(11.5, true); txt('App vs APECS', gx, y);
   F(ss.length === 1 && ss[0].key === 'Post' ? C_POST : C_PRE); doc.rect(gx + 38, y - 2.6, 3, 3, 'F'); T(C_MUTED); font(8, false); txt('Align AI', gx + 42.5, y);
   F(C_APECS); doc.rect(gx + 58, y - 2.6, 3, 3, 'F'); txt('APECS', gx + 62.5, y);
   const vals = ss.flatMap(s => [s.apt, s.apecs]).filter(Number.isFinite);
   const hi = Math.max(5, ...vals), lo = Math.min(0, ...vals);
   const step = (hi - lo) > 30 ? 10 : 5, top = Math.ceil(hi / step) * step, bot = Math.floor(lo / step) * step;
-  const py0 = y + 8, py1 = py0 + gh, Y = v => py1 - (v - bot) / (top - bot) * gh, ax = gx + 10;
+  const py0 = y + 8, py1 = py0 + gh; const Y = v => py1 - (v - bot) / (top - bot) * gh, ax = gx + 10;
   font(7, false); T(C_MUTED); D(C_LINE); doc.setLineWidth(0.25);
   for (let t = bot; t <= top + 1e-9; t += step) { doc.line(ax, Y(t), gx + gw, Y(t)); txt(`${t}°`, ax - 1.5, Y(t) + 1, { align: 'right' }); }
   const gW = (gx + gw - ax) / ss.length;
@@ -681,6 +787,8 @@ export function buildPatientReportPDF(data) {
     T(C_MUTED); font(8, true); txt(s.key, cx, py1 + 5, { align: 'center' });
   });
   D([160, 166, 175]); doc.setLineWidth(0.35); doc.line(ax, Y(0), gx + gw, Y(0));
+  }
+  const py1 = y + 8 + gh;
 
   if (pics.length) {
     const px0 = gx + gw + 8, pwAll = PW - M - px0;

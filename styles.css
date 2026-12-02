@@ -708,3 +708,59 @@ main > .screen:not([hidden]), body.in-session main > .screen:not([hidden]) { ove
   .val-tiles .tile-ic { display: none; }
   .gauge-wrap { width: min(180px, 56%); }
 }
+
+/* =================== v2.5 measures, photo guide =================== */
+.guide-btn { color: var(--primary); }
+.measure-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.measure-chips label { margin: 0; position: relative; }
+.measure-chips input { position: absolute; opacity: 0; inset: 0; }
+.measure-chips span { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 44px; border-radius: 12px; background: var(--card-2); color: var(--muted); border: 2px solid transparent; line-height: 1.1; }
+.measure-chips span b { font-size: .9rem; }
+.measure-chips span small { font-size: .68rem; font-weight: 700; }
+.measure-chips input:checked + span { background: var(--mint-bg, #e3f8f0); color: var(--primary-d, #0a7f5e); border-color: var(--primary); }
+#screen-patient .form > .field.duo { grid-template-columns: 1fr 1fr; gap: 8px; }
+#screen-patient .field.duo .seg span { font-size: .82rem; padding: 4px; }
+.view-card { background: var(--card); border-radius: 20px; padding: 14px 16px; margin-bottom: 12px; box-shadow: var(--shadow); }
+.view-card .vc-step { font-size: .75rem; font-weight: 800; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; }
+.view-card .vc-title { font-size: 1.2rem; font-weight: 800; margin: 2px 0 4px; }
+.view-card .vc-sub { font-size: .85rem; color: var(--fg-2); }
+.view-card .vc-dots { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.view-card .vc-dots span { font-size: .72rem; font-weight: 800; padding: 4px 10px; border-radius: 99px; background: var(--card-2); color: var(--muted); }
+.view-card .vc-dots span.cur { background: var(--primary); color: #fff; }
+.view-card .vc-dots span.done { background: var(--mint-bg, #e3f8f0); color: var(--primary-d, #0a7f5e); }
+#placeMenuBtns button { display: block; width: 100%; }
+.guide { margin: 0; }
+.g-sec { background: var(--card); border-radius: 18px; padding: 12px 14px 6px; margin-bottom: 10px; box-shadow: var(--shadow); }
+.g-sec h3 { font-size: .82rem; letter-spacing: .08em; text-transform: uppercase; display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
+.g-sec h3 i { width: 22px; height: 22px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; font-style: normal; color: #fff; font-size: .75rem; }
+.g-sec.mint h3 i { background: #12B886; } .g-sec.sky h3 i { background: #3d8bfd; } .g-sec.coral h3 i { background: #ff6b57; } .g-sec.purple h3 i { background: #7a64f0; }
+.g-sec ul { list-style: none; margin: 0; padding: 0; }
+.g-sec li { padding: 7px 0; border-top: 1px solid var(--line, rgba(0,0,0,.06)); }
+.g-sec li:first-child { border-top: 0; }
+.g-sec li b { display: block; font-size: .88rem; }
+.g-sec li span { display: block; font-size: .78rem; color: var(--fg-2); line-height: 1.38; }
+.g-key { background: #fff4de; color: #6b4a00; border-radius: 14px; padding: 10px 12px; font-size: .8rem; margin: 0 0 6px; }
+@media (prefers-color-scheme: dark) { .g-key { background: #3a2f17; color: #f5d68a; } }
+.check-list { list-style: none; padding: 0; margin: 6px 0 10px; font-size: .88rem; }
+.check-list li { padding: 4px 0 4px 22px; position: relative; }
+.check-list li::before { content: '✓'; position: absolute; left: 2px; color: var(--primary); font-weight: 800; }
+.confirm-tick { display: flex; gap: 10px; align-items: center; font-weight: 800; background: var(--card-2); border-radius: 12px; padding: 10px 12px; }
+.confirm-tick input { width: 22px; height: 22px; margin: 0; accent-color: var(--primary); }
+
+.align-card { margin: 0; padding: 10px 14px; }
+.align-card table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.align-card th { text-align: left; font-size: .72rem; color: var(--muted); font-weight: 800; padding-bottom: 4px; }
+.align-card td { padding: 4px 0; vertical-align: top; }
+.align-card td:first-child { font-weight: 700; color: var(--fg-2); width: 36%; }
+.align-card td small { display: block; font-size: .7rem; color: var(--muted); }
+#screen-patient .field.duo .seg span { font-size: .78rem; white-space: nowrap; }
+#sideSeg.dim { opacity: .45; }
+/* v2.5 camera grid: fine grid like posture apps + stronger centre lines */
+.cam-grid {
+  background-image:
+    linear-gradient(to right, transparent calc(50% - 1px), rgba(255,255,255,.55) calc(50% - 1px), rgba(255,255,255,.55) calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(to bottom, transparent calc(50% - 1px), rgba(255,255,255,.35) calc(50% - 1px), rgba(255,255,255,.35) calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(to right, rgba(255,255,255,.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255,255,255,.22) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 12.5% 8.333%, 12.5% 8.333%;
+}

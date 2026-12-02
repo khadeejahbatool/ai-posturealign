@@ -12,6 +12,7 @@ as data are entered.
   A Content-Security-Policy blocks every non-same-origin connection.
 * **Works offline** after the first load, and **installs to the Android home screen** like a native app.
 * **Mobile-first**, touch-optimised, tested on Chrome (Android) and Safari (iPhone).
+* **v2.5.0:** three measurements per session — APT (side photo), **ASIS alignment** (front photo, right + left ASIS) and **PSIS alignment** (back photo, right + left PSIS), chosen per patient; Examiner 1 / 2 for inter-rater reliability; photo checklist confirmation before the first photo; photo-guide icon on every screen; finer camera grid; results cannot be saved while a marker is only estimated.
 * **v2.4.0:** patient PDF report (result cards, scale graph, App vs APECS chart, marked photos, validity status) from the Result screen and each patient profile.
 * **v2.3.0:** fixed app shell — the page never scrolls or bounces; every screen fits the phone; details open in sub-pages.
 * **v2.2.0:** minimal layout, green-only fixed detection, Settings = Backup / Import / Export.
@@ -153,6 +154,17 @@ setting (v2.2.0 resets any older saved colour settings to this standard on first
   The app warns when the long side is below 2000 px and runs an extra small-photo pass (always flagged for checking).
 
 ---
+
+## 5b. Frontal alignment (ASIS / PSIS)
+
+* **Front photo** (patient faces the camera): green stickers on the right and left ASIS. **Back photo** (back to the camera): right and left PSIS.
+* The app finds the two stickers inside a pelvic box centred between both AI hip landmarks, labels the patient's right / left
+  (front photo: right on the image left; back photo: right on the image right) and checks the pair is plausible
+  (pelvis height, width, centred, tilt ≤ 15°).
+* Angle after the same level correction as APT: `deg = atan2(y'_L − y'_R, |x'_R − x'_L|)`; **positive = right side higher**.
+  The magnitude is compared with APECS (which shows the angle without a side). CSV columns: `Measure`, `Alignment_Deg`,
+  `Alignment_Abs_Deg`, `Higher_Side`, `R_X/R_Y/L_X/L_Y`, `R_Conf/L_Conf`, `APECS_Align_Deg`, `Examiner_No`.
+* Validity page: app vs APECS for APT, ASIS and PSIS; test–retest (Trial 1 vs 2) and inter-rater (Examiner 1 vs 2, Trial 1).
 
 ## 6. Methods (text for the thesis)
 

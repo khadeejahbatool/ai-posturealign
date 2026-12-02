@@ -14,12 +14,14 @@ export const BACKUP_VERSION = 1;
 
 const NUMERIC = new Set(['ASIS_X', 'ASIS_Y', 'PSIS_X', 'PSIS_Y', 'GT_X', 'GT_Y', 'Calibration_Deg', 'Calibrated_APT_Deg',
   'Raw_APT_Deg', 'APT_Deg_Integer', 'Femur_Incl_Deg', 'ASIS_Conf', 'PSIS_Conf', 'GT_Conf', 'Inference_ms',
-  'Image_Width', 'Image_Height', 'APECS_APT_Deg', 'AI_Hip_to_GT_px', 'Trial', 'ASIS_GT_PSIS_Deg', 'Inclinometer_APT_Deg']);
+  'Image_Width', 'Image_Height', 'APECS_APT_Deg', 'AI_Hip_to_GT_px', 'Trial', 'ASIS_GT_PSIS_Deg', 'Inclinometer_APT_Deg',
+  'Examiner_No', 'Alignment_Deg', 'Alignment_Abs_Deg', 'R_X', 'R_Y', 'L_X', 'L_Y', 'R_Conf', 'L_Conf', 'APECS_Align_Deg']);
 
 /** Identity of one analysis, used to skip duplicates when restoring. */
 export function recordKey(r) {
   const trial = +r.Trial === 2 ? 2 : 1;
-  return `${String(r.Patient_ID ?? '').trim().toLowerCase()}|${r.Session}|${trial}|${r.Timestamp}`;
+  const m = r.Measure === 'ASIS' || r.Measure === 'PSIS' ? r.Measure : 'APT';
+  return `${String(r.Patient_ID ?? '').trim().toLowerCase()}|${r.Session}|${trial}|${r.Timestamp}` + (m === 'APT' ? '' : `|${m}`) + (+r.Examiner_No === 2 ? '|E2' : '');
 }
 
 /** RFC-4180 CSV parser (quotes, escaped quotes, CRLF/LF, UTF-8 BOM). Returns array of row objects. */
@@ -52,7 +54,7 @@ export function parseCSV(text) {
 export function recordsFromCSV(text) {
   const rows = parseCSV(text);
   if (!rows.length || !('Patient_ID' in rows[0]) || !('Calibrated_APT_Deg' in rows[0])) {
-    throw new Error('This CSV was not exported by AI PostureAlign (columns Patient_ID / Calibrated_APT_Deg not found).');
+    throw new Error('This CSV was not exported by Align AI (columns Patient_ID / Calibrated_APT_Deg not found).');
   }
   return rows.filter(r => String(r.Patient_ID).trim()).map(r => {
     const rec = {};
@@ -64,6 +66,7 @@ export function recordsFromCSV(text) {
     const apt = rec.Calibrated_APT_Deg;
     rec.Full = {
       apt: Number.isFinite(apt) ? apt : NaN,
+      align: Number.isFinite(rec.Alignment_Deg) ? rec.Alignment_Deg : NaN,
       rawAPT: Number.isFinite(rec.Raw_APT_Deg) ? rec.Raw_APT_Deg : NaN,
       cal: Number.isFinite(rec.Calibration_Deg) ? rec.Calibration_Deg : 0,
       markers: ['ASIS', 'PSIS', 'GT'].every(m => Number.isFinite(rec[m + '_X']))
@@ -92,7 +95,7 @@ export function mergePlan(existing, incoming) {
 export function recordsFromBackupJSON(text) {
   let obj;
   try { obj = JSON.parse(text); } catch { throw new Error('The backup file is damaged (not valid JSON).'); }
-  if (!obj || obj.format !== BACKUP_FORMAT || !Array.isArray(obj.records)) throw new Error('This is not an AI PostureAlign backup file.');
+  if (!obj || obj.format !== BACKUP_FORMAT || !Array.isArray(obj.records)) throw new Error('This is not an Align AI backup file.');
   return obj.records.map(r => { const c = { ...r }; delete c.id; return c; });
 }
 
@@ -110,7 +113,7 @@ export async function makeBackupBlob(records, { includeImages = true, appVersion
     c.thumb = r.thumb ? await blobToDataURL(r.thumb) : null;
     out.push(c);
   }
-  const doc = { format: BACKUP_FORMAT, version: BACKUP_VERSION, app: `AI PostureAlign ${appVersion}`, exported: new Date().toISOString(), count: out.length, includesImages: includeImages, records: out };
+  const doc = { format: BACKUP_FORMAT, version: BACKUP_VERSION, app: `Align AI ${appVersion}`, exported: new Date().toISOString(), count: out.length, includesImages: includeImages, records: out };
   return new Blob([JSON.stringify(doc)], { type: 'application/json' });
 }
 

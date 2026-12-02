@@ -5,21 +5,37 @@
  * plus Validation, Settings and Protocol screens.
  */
 
-import { computeAll, fmt2, round2, dist, referenceLineOffset, RAD } from './geometry.js';
-import { detectRobust, maskLooksValid, sampleColor, ROLES, DEFAULT_HSV } from './markers.js';
+import { computeAll, computeAlign, fmt2, round2, dist, referenceLineOffset, RAD } from './geometry.js';
+import { detectRobust, detectPair, PAIR_ROLES, maskLooksValid, sampleColor, ROLES, DEFAULT_HSV } from './markers.js';
 import { initPose, runPose, buildPersonMask, maskToCanvas, computeROI, estimateFacing, poseInfo, TASKS_VISION_VERSION } from './pose.js';
 import { startCamera, stopCamera, startLevel, stopLevel, captureFrame, loadImageFile } from './camera.js';
 import { Viewer } from './viewer.js';
 import * as store from './storage.js';
 import * as ex from './export.js';
-import { buildValidation, appAPT, trialOf, num } from './validation.js';
+import { buildValidation, appAPT, trialOf, num, measureOf, examinerOf, apecsField, appValue, MEASURE_NAMES } from './validation.js';
 import { buildPatients, patientKey, nextPatientId } from './patients.js';
 import { runTests } from './tests.js';
 import { makeBackupBlob, recordsFromBackupJSON, recordsFromCSV, mergePlan, hydrateImages } from './backup.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const COLORS = { ASIS: '#e8590c', PSIS: '#1971c2', GT: '#2f9e44' };
+const COLORS = { ASIS: '#e8590c', PSIS: '#1971c2', GT: '#2f9e44', R: '#e03131', L: '#1971c2' };
+
+/* ---------- measurements: APT (side photo), ASIS alignment (front photo), PSIS alignment (back photo) ---------- */
+const MEASURES = {
+  APT: { view: 'lat', name: 'Pelvic tilt (APT)', photo: 'Side photo', short: 'APT', stickers: 'ASIS, PSIS and greater trochanter (side facing the camera)' },
+  ASIS: { view: 'front', name: 'ASIS alignment', photo: 'Front photo', short: 'ASIS', stickers: 'right and left ASIS · patient faces the camera' },
+  PSIS: { view: 'back', name: 'PSIS alignment', photo: 'Back photo', short: 'PSIS', stickers: 'right and left PSIS · patient\'s back to the camera' },
+};
+const MEASURE_ORDER = ['APT', 'ASIS', 'PSIS'];
+const isLat = () => !state.view || state.view === 'lat';
+const roles = () => (isLat() ? ROLES : PAIR_ROLES);
+const pairName = () => (state.view === 'back' ? 'PSIS' : 'ASIS');
+const roleName = r => (r === 'R' || r === 'L' ? `${r === 'R' ? 'R' : 'L'} ${pairName()}` : r);
+function setMeasure(m) { state.measure = m; state.view = MEASURES[m].view; }
+const sessionMeasures = () => (state.patient && state.patient.measures && state.patient.measures.length ? state.patient.measures : ['APT']);
+const nextMeasure = () => sessionMeasures()[(state.vi || 0) + 1] || null;
+const unconfirmedMarkers = () => (state.markers ? roles().filter(r => markerStatus(r) === 'Manual (estimated)') : []);
 const SKELETON = [[11, 12], [11, 23], [12, 24], [23, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32]];
 
 /* ======================================================================= */
@@ -29,6 +45,7 @@ const SKELETON = [[11, 12], [11, 23], [12, 24], [23, 24], [11, 13], [13, 15], [1
 let settings = store.loadSettings();
 
 const state = {
+  measure: 'APT', view: 'lat', vi: 0, checklistOK: false,
   patient: null,            // {id, session, side, examiner, notes}
   image: null,              // full-res canvas (EXIF-corrected)
   imageInfo: null,          // {source, name, orientation, exifAppliedBy, scaled, deviceRoll}
@@ -129,6 +146,12 @@ function go(name) {
     toast(state.patient ? 'Take or choose a photo first.' : 'Start a new session first.');
     name = state.patient ? 'capture' : 'patient';
   }
+  if (['calibrate', 'results'].includes(name) && current === 'review' && unconfirmedMarkers().length) {
+    const u = unconfirmedMarkers().map(roleName).join(', ');
+    dialog(`<h2>Check the markers first</h2><p><b>${esc(u)}</b> ${unconfirmedMarkers().length > 1 ? 'were' : 'was'} not found automatically and ${unconfirmedMarkers().length > 1 ? 'are' : 'is'} only at an estimated position.</p>
+      <p>Drag ${unconfirmedMarkers().length > 1 ? 'each one' : 'it'} onto the sticker (or tap <b>Confirm marker positions</b> if it is already exactly on the sticker). If the sticker is hidden, retake the photo.</p>`);
+    return;
+  }
   if (current === 'capture' && name !== 'capture') closeCamera();
   closeSheet();
   if (name !== current && current !== 'protocol') prevScreen = current;
@@ -137,7 +160,8 @@ function go(name) {
   $('#pageTitle').textContent = $('#screen-' + name).dataset.title || 'Align AI';
   $('#topBack').hidden = !['profile', 'protocol'].includes(name);
   $('#topLogo').hidden = name !== 'home';
-  $('.top-actions [data-goto="protocol"]').hidden = name !== 'home';
+  $('.top-actions [data-goto="protocol"]').hidden = name === 'protocol';
+  if (name === 'capture' && state.patient) $('#pageTitle').textContent = MEASURES[state.measure].photo;
   const inSession = SESSION_STEPS.includes(name);
   document.body.classList.toggle('in-session', inSession);
   $('#stepbar').hidden = !inSession;
@@ -372,6 +396,12 @@ function initPatient() {
   f.side.value = settings.lastSide || 'L';
   $('#pExaminer').value = settings.lastExaminer || '';
   f.trial.value = '1';
+  f.examinerNo.value = String(settings.lastExaminerNo || 1);
+  const lastM = Array.isArray(settings.lastMeasures) && settings.lastMeasures.length ? settings.lastMeasures : ['APT', 'ASIS', 'PSIS'];
+  $$('input[name="measure"]', f).forEach(c => { c.checked = lastM.includes(c.value); });
+  const syncSide = () => { $('#sideSeg').classList.toggle('dim', !$('input[name="measure"][value="APT"]', f).checked); };
+  $$('input[name="measure"]', f).forEach(c => c.addEventListener('change', syncSide));
+  syncSide();
   const sideHint = () => {
     $('#sideHint').textContent = f.side.value === 'R'
       ? "Patient's right side faces the camera → anterior on the image RIGHT."
@@ -400,14 +430,17 @@ function initPatient() {
     const known = knownPatients.find(q => patientKey(q.id) === patientKey(id));
     if (known && known.name && known.name.toLowerCase() !== name.toLowerCase() &&
       !(await confirmDlg(`Patient ID ${esc(id)} already belongs to <b>${esc(known.name)}</b>. Use this ID for <b>${esc(name)}</b> anyway?`, 'Use anyway'))) return;
+    const measures = MEASURE_ORDER.filter(m => $(`input[name="measure"][value="${m}"]`, f).checked);
+    if (!measures.length) return err('Tick at least one measurement (APT, ASIS or PSIS).', $('input[name="measure"]', f));
     $('#patientError').hidden = true;
-    const changedPatient = state.patient && state.patient.id !== id;
-    state.patient = { id, name, session: f.session.value, side: f.side.value, trial: +f.trial.value || 1, examiner: $('#pExaminer').value.trim(), notes: $('#pNotes').value.trim() };
-    Object.assign(settings, { lastSession: state.patient.session, lastSide: state.patient.side, lastExaminer: state.patient.examiner });
+    state.patient = { id, name, session: f.session.value, side: f.side.value, trial: +f.trial.value || 1, examiner: $('#pExaminer').value.trim(), notes: $('#pNotes').value.trim(),
+      examinerNo: +f.examinerNo.value === 2 ? 2 : 1, measures };
+    Object.assign(settings, { lastSession: state.patient.session, lastSide: state.patient.side, lastExaminer: state.patient.examiner, lastExaminerNo: state.patient.examinerNo, lastMeasures: measures });
     store.saveSettings(settings);
-    if (changedPatient) resetAnalysis();
-    state.savedId = null;
-    go(state.markers ? 'review' : 'capture');
+    resetAnalysisKeepPatient();
+    state.vi = 0; setMeasure(measures[0]);
+    state.checklistOK = false;
+    go('capture');
   });
 }
 
@@ -447,6 +480,33 @@ function resetAnalysis() {
 
 function enterCapture() {
   $('#captureError').hidden = true;
+  const ms = sessionMeasures(), m = MEASURES[state.measure];
+  $('#viewCard').innerHTML = `<div class="vc-step">Photo ${(state.vi || 0) + 1} of ${ms.length}${state.patient && state.patient.trial === 2 ? ' · Trial 2' : ''}${state.patient && state.patient.examinerNo === 2 ? ' · Examiner 2' : ''}</div>
+    <div class="vc-title">${esc(m.photo)} · ${esc(m.short)}</div>
+    <div class="vc-sub">Stickers: ${esc(m.stickers)}</div>
+    ${ms.length > 1 ? `<div class="vc-dots">${ms.map((k, i) => `<span class="${i < state.vi ? 'done' : i === state.vi ? 'cur' : ''}">${i < state.vi ? '✓ ' : ''}${esc(MEASURES[k].short)}</span>`).join('')}</div>` : ''}`;
+  if (!state.checklistOK) showChecklistConfirm();
+}
+
+/** Before the first photo of a session: confirm the photo checklist. */
+function showChecklistConfirm() {
+  const html = `<h2>Before the photo</h2>
+    <ul class="check-list">
+      <li>Tripod at 2 m, lens at pelvis height, phone level</li>
+      <li>Barefoot, feet on the footprints, natural stance</li>
+      <li>Eyes on the wall mark; arms as in the guide</li>
+      <li>Green stickers on a thin fitted layer, all visible</li>
+      <li>Plain background, even light, nothing green nearby</li>
+    </ul>
+    <label class="confirm-tick"><input type="checkbox" id="chkAll"> I have completed all checklist items</label>`;
+  dialog(html, [
+    { label: 'Full guide', value: 'guide' },
+    { label: 'Continue', value: 'ok', cls: 'primary', onClick: () => { if (!$('#chkAll').checked) { toast('Tick the box to confirm the checklist.'); return false; } return true; } },
+  ]).then(v => {
+    if (v === 'ok') { state.checklistOK = true; return; }
+    if (v === 'guide') go('protocol');
+    else if (!state.checklistOK) toast('Please confirm the checklist before taking the photo.');
+  });
 }
 
 function captureError(msg) {
@@ -456,6 +516,7 @@ function captureError(msg) {
 
 function initCapture() {
   $('#openCameraBtn').onclick = async () => {
+    if (!state.checklistOK) { showChecklistConfirm(); return; }
     $('#captureError').hidden = true;
     $('#cameraView').hidden = false;
     try {
@@ -469,7 +530,7 @@ function initCapture() {
     const ok = await startLevel((roll) => {
       const line = $('#levelLine'), ro = $('#levelReadout');
       if (roll === null) { ro.textContent = 'Level sensor unavailable'; return; }
-      const good = Math.abs(roll) <= 0.5;
+      const good = Math.abs(roll) <= 1;
       // the guide line shows how a true horizontal will appear in the photo
       line.style.transform = `rotate(${roll.toFixed(2)}deg)`;
       line.classList.toggle('ok', good); ro.classList.toggle('ok', good);
@@ -485,6 +546,7 @@ function initCapture() {
       await setNewImage(canvas, { source: 'camera', name: 'camera', orientation: 1, exifAppliedBy: 'n/a', scaled: 1, deviceRoll: roll });
     } catch (e) { captureError('Capture failed: ' + e.message); closeCamera(); }
   };
+  $('label[for="fileInput"]').addEventListener('click', (e) => { if (!state.checklistOK) { e.preventDefault(); showChecklistConfirm(); } });
   $('#fileInput').addEventListener('change', async (e) => {
     const f = e.target.files && e.target.files[0];
     e.target.value = '';
@@ -515,9 +577,10 @@ async function setNewImage(canvas, info) {
 }
 
 function resetAnalysisKeepPatient() {
-  const p = state.patient;
+  const p = state.patient, keep = { measure: state.measure, view: state.view, vi: state.vi, checklistOK: state.checklistOK };
   resetAnalysis();
   state.patient = p;
+  Object.assign(state, keep);
 }
 
 /* ======================================================================= */
@@ -592,7 +655,21 @@ async function analyze({ reusePose = false } = {}) {
 
   // ---- 3. ROI + facing ----
   progress('roi', 'active'); await frame();
-  if (pose.found) {
+  if (pose.found && !isLat()) {
+    // front / back photo: pelvic box centred between both hips
+    const lm = pose.landmarks, lh = lm[23], rh = lm[24];
+    const ri = computeROI(lm, 'L', W, H);
+    const mid = { x: (lh.x + rh.x) / 2, y: (lh.y + rh.y) / 2 };
+    const hipW = Math.max(10, Math.hypot(lh.x - rh.x, lh.y - rh.y));
+    const L = ri.L, bw = Math.max(2.4 * hipW, 1.2 * L), bh = 1.1 * L;
+    const x0 = Math.max(0, mid.x - bw / 2), y0 = Math.max(0, mid.y - 0.65 * bh), x1 = Math.min(W, mid.x + bw / 2), y1 = Math.min(H, mid.y + 0.35 * bh);
+    pose.roiInfo = { ...ri, roi: { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) }, hip: mid, pair: { mid, rHip: { x: rh.x, y: rh.y }, lHip: { x: lh.x, y: lh.y }, hipW, L } };
+    // MediaPipe labels the patient's own left / right: in a front photo the right hip is on the image left
+    const rightOnImageLeft = rh.x < lh.x;
+    if (state.view === 'front' && !rightOnImageLeft) warnings.push({ err: true, msg: 'This looks like a BACK photo, but a front photo (patient facing the camera) is needed for ASIS alignment.' });
+    if (state.view === 'back' && rightOnImageLeft) warnings.push({ err: true, msg: 'This looks like a FRONT photo, but a back photo (patient\'s back to the camera) is needed for PSIS alignment.' });
+    progress('roi', 'done');
+  } else if (pose.found) {
     pose.roiInfo = computeROI(pose.landmarks, side, W, H);
     pose.facing = estimateFacing(pose.landmarks, pose.roiInfo.L);
     const v = pose.roiInfo.vis;
@@ -613,7 +690,12 @@ async function analyze({ reusePose = false } = {}) {
   const crop = state.image.getContext('2d', { willReadFrequently: true }).getImageData(rx, ry, rw, rh);
   // the body outline is used only when it agrees with the body points found by the model
   const useMask = pose.personMask && maskLooksValid(pose.personMask, pose.landmarks) ? pose.personMask : null;
-  const det = detectRobust({
+  const det = !isLat() ? detectPair({
+    lowRes: Math.max(W, H) < LOW_RES_PX,
+    image: crop, origin: { x: rx, y: ry }, roi: { x: rx, y: ry, w: rw, h: rh },
+    personMask: useMask, hsv: state.hsvOverride || { ...DEFAULT_HSV },
+    view: state.view, pair: pose.roiInfo && pose.roiInfo.pair ? pose.roiInfo.pair : null, stickerPct: settings.stickerPct,
+  }) : detectRobust({
     lowRes: Math.max(W, H) < LOW_RES_PX,
     image: crop, origin: { x: rx, y: ry }, roi: { x: rx, y: ry, w: rw, h: rh },
     personMask: useMask,
@@ -622,7 +704,7 @@ async function analyze({ reusePose = false } = {}) {
     pose: pose.roiInfo ? { hip: pose.roiInfo.hip, L: pose.roiInfo.L } : null,
     stickerPct: settings.stickerPct,
   });
-  progress('detect', det.accepted === 3 ? 'done' : 'warn');
+  progress('detect', det.accepted === roles().length ? 'done' : 'warn');
 
   // ---- 5. labelling ----
   progress('label', 'active'); await frame();
@@ -630,7 +712,7 @@ async function analyze({ reusePose = false } = {}) {
   state.detection = det;
   state.ai = {};
   state.markers = {}; state.origin = {}; state.confirmed = {};
-  for (const r of ROLES) {
+  for (const r of roles()) {
     const m = det.markers[r];
     state.ai[r] = { ...m };
     state.markers[r] = { x: m.x, y: m.y };
@@ -664,9 +746,9 @@ function markerStatus(r) {
 
 /** Overall Detection_Status, e.g. "Auto-Detected", "Manually Adjusted (ASIS,GT)", "Manual (PSIS)". */
 function detectionStatus() {
-  const manual = ROLES.filter(r => markerStatus(r).startsWith('Manual (est') || markerStatus(r) === 'Manual');
-  const adjusted = ROLES.filter(r => markerStatus(r) === 'Manually Adjusted');
-  const unconfirmed = ROLES.filter(r => markerStatus(r) === 'Manual (estimated)');
+  const manual = roles().filter(r => markerStatus(r).startsWith('Manual (est') || markerStatus(r) === 'Manual');
+  const adjusted = roles().filter(r => markerStatus(r) === 'Manually Adjusted');
+  const unconfirmed = roles().filter(r => markerStatus(r) === 'Manual (estimated)');
   if (manual.length) {
     let s = `Manual (${manual.join(',')})`;
     if (unconfirmed.length) s += ` [estimated, unconfirmed: ${unconfirmed.join(',')}]`;
@@ -684,6 +766,12 @@ function undo() { if (!state.history.length) return; state.future.push(snapshot(
 function redo() { if (!state.future.length) return; state.history.push(snapshot()); restore(state.future.pop()); refreshReview(); }
 
 function currentResults() {
+  if (!state.markers || !state.image) return null;
+  if (!isLat()) {
+    const a = computeAlign({ markers: state.markers, calDeg: state.cal.deg, width: state.image.width, height: state.image.height });
+    if (a) a.kind = 'align';
+    return a;
+  }
   const knee = state.pose && state.pose.roiInfo && state.pose.roiInfo.vis.knee > 0.3 ? state.pose.roiInfo.knee : null;
   return computeAll({ markers: state.markers, calDeg: state.cal.deg, width: state.image.width, height: state.image.height, side: state.patient.side, knee });
 }
@@ -758,7 +846,7 @@ function initReview() {
   $('#sampleBtn').onclick = () => setSampling(!sampling);
   $('#confirmEstBtn').onclick = () => {
     pushHistory();
-    for (const r of ROLES) if (state.origin[r] === 'estimated') state.confirmed[r] = true;
+    for (const r of roles()) if (state.origin[r] === 'estimated') state.confirmed[r] = true;
     refreshReview();
     toast('Estimated markers confirmed (status: Manual).');
   };
@@ -780,7 +868,7 @@ function initReview() {
       state.origin[role] = 'manual';
       state.confirmed[role] = true;
       refreshReview();
-      toast(`${role} placed manually.`);
+      toast(`${roleName(role)} placed manually.`);
     }
     pendingPlace = null;
   });
@@ -792,6 +880,7 @@ function initReview() {
 function showPlaceMenu(ip, sp) {
   pendingPlace = ip;
   const m = $('#placeMenu');
+  $('#placeMenuBtns').innerHTML = roles().map(r => `<button data-place="${r}">${esc(roleName(r))}</button>`).join('');
   const r = $('#reviewCanvas').getBoundingClientRect();
   m.hidden = false;
   const mw = m.offsetWidth, mh = m.offsetHeight;
@@ -830,7 +919,7 @@ async function doSample(ip) {
 function focusPelvis(v) {
   const r = state.pose && state.pose.roiInfo ? state.pose.roiInfo.roi : null;
   if (r) { v.fitRect(r, 1.1); return; }
-  const xs = ROLES.map(k => state.markers[k].x), ys = ROLES.map(k => state.markers[k].y);
+  const xs = roles().map(k => state.markers[k].x), ys = roles().map(k => state.markers[k].y);
   const pad = 0.15 * Math.max(state.image.width, state.image.height);
   v.fitRect({ x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + 2 * pad, h: Math.max(...ys) - Math.min(...ys) + 2 * pad }, 1);
 }
@@ -847,9 +936,9 @@ function enterReview() {
 
 function refreshReview() {
   state.annotCache = null;
-  reviewViewer.setHandles(ROLES.map(r => ({
+  reviewViewer.setHandles(roles().map(r => ({
     id: r, x: state.markers[r].x, y: state.markers[r].y, color: COLORS[r], draggable: true,
-    label: state.origin[r] === 'auto' ? `${r} ${Math.round(state.ai[r].conf * 100)}%` : (markerStatus(r) === 'Manual (estimated)' ? `${r} ?` : r),
+    label: state.origin[r] === 'auto' ? `${roleName(r)} ${Math.round(state.ai[r].conf * 100)}%` : (markerStatus(r) === 'Manual (estimated)' ? `${roleName(r)} ?` : roleName(r)),
     estimated: markerStatus(r) === 'Manual (estimated)',
     labelPos: labelPos(r),
   })));
@@ -858,13 +947,19 @@ function refreshReview() {
 
 /** ASIS label on the anterior side, PSIS on the posterior side, GT below — avoids overlaps. */
 function labelPos(r) {
+  if (r === 'R' || r === 'L') { const o = state.markers[r === 'R' ? 'L' : 'R']; return state.markers[r].x <= o.x ? 'left' : 'right'; }
   if (r === 'GT') return 'below';
   const anteriorLeft = state.patient.side !== 'R';
   return (r === 'ASIS') === anteriorLeft ? 'left' : 'right';
 }
 
 /** APT outside ±40° is not physiologically realistic → almost certainly wrong markers. */
-const APT_PLAUSIBLE = 40;
+const APT_PLAUSIBLE = 40, ALIGN_PLAUSIBLE = 15;
+function implausibleRes(res) {
+  if (!res) return '';
+  if (res.kind === 'align') return res.abs > ALIGN_PLAUSIBLE ? `${pairName()} alignment ${fmt2(res.abs)}° is larger than expected (> ${ALIGN_PLAUSIBLE}°). Check that both markers are on the stickers and that the phone was level.` : '';
+  return implausibleText(res.apt);
+}
 function implausibleText(apt) {
   return Number.isFinite(apt) && Math.abs(apt) > APT_PLAUSIBLE
     ? `APT ${fmt2(apt)}° is outside the realistic range (±${APT_PLAUSIBLE}°). The markers are almost certainly on the wrong spots — go back to Review and drag ASIS, PSIS and GT onto the stickers.`
@@ -877,24 +972,24 @@ function updateReviewInfo(dragging) {
     reviewViewer.handles.forEach(h => { h.x = state.markers[h.id].x; h.y = state.markers[h.id].y; });
   }
   const res = currentResults();
-  $('#liveAngles').innerHTML = res
-    ? `<span>APT ${fmt2(res.apt)}°</span><span>raw ${fmt2(res.rawAPT)}°</span>${state.cal.deg ? `<span>cal ${fmt2(state.cal.deg)}°</span>` : ''}`
-    : '';
+  $('#liveAngles').innerHTML = !res ? '' : res.kind === 'align'
+    ? `<span>${pairName()} ${fmt2(res.abs)}°</span><span>${esc(res.interpretation)}</span>`
+    : `<span>APT ${fmt2(res.apt)}°</span><span>raw ${fmt2(res.rawAPT)}°</span>${state.cal.deg ? `<span>cal ${fmt2(state.cal.deg)}°</span>` : ''}`;
   if (dragging) { reviewViewer.requestRender(); return; }
 
   $('#undoBtn').disabled = !state.history.length;
   $('#redoBtn').disabled = !state.future.length;
-  $('#markerChips').innerHTML = ROLES.map(r => {
+  $('#markerChips').innerHTML = roles().map(r => {
     const st = markerStatus(r);
     const conf = state.origin[r] === 'auto' ? state.ai[r].conf : null;
     const low = conf !== null && conf < 0.6;
     return `<div class="chip ${low ? 'low' : ''}" style="border-color:${COLORS[r]}">
-      <div class="c-name" style="color:${COLORS[r]}">${r}</div>
+      <div class="c-name" style="color:${COLORS[r]}">${roleName(r)}</div>
       <div class="c-conf">${conf !== null ? `${Math.round(conf * 100)}%` : esc({ 'Manually Adjusted': 'Adjusted', 'Manual (estimated)': 'Check', Manual: 'Manual' }[st] || st)}</div></div>`;
   }).join('');
   const ws = [...state.warnings];
-  if (res && implausibleText(res.apt)) ws.unshift({ err: true, msg: implausibleText(res.apt) });
-  const est = ROLES.filter(r => markerStatus(r) === 'Manual (estimated)');
+  if (implausibleRes(res)) ws.unshift({ err: true, msg: implausibleRes(res) });
+  const est = roles().filter(r => markerStatus(r) === 'Manual (estimated)');
   $('#confirmEstBtn').hidden = !est.length;
   $('#reviewWarnings').innerHTML = ws.map(w => `<li class="${w.err ? 'err' : ''}">${esc(w.msg)}</li>`).join('');
   const pill = $('#notesPill');
@@ -955,6 +1050,16 @@ function drawReviewOverlay(ctx, v, { inLoupe }) {
 function drawMarkerLines(ctx, px) {
   const m = state.markers;
   if (!m) return;
+  if (!isLat()) {
+    const hi = m.R.y <= m.L.y ? m.R : m.L, c = state.cal.deg / RAD, Lw = state.image.width * 2;
+    ctx.save();
+    ctx.setLineDash([px(10), px(6)]); ctx.strokeStyle = 'rgba(21,170,191,.95)'; ctx.lineWidth = px(1.6);
+    ctx.beginPath(); ctx.moveTo(hi.x - Math.cos(c) * Lw, hi.y - Math.sin(c) * Lw); ctx.lineTo(hi.x + Math.cos(c) * Lw, hi.y + Math.sin(c) * Lw); ctx.stroke();
+    ctx.setLineDash([]); ctx.strokeStyle = '#ff922b'; ctx.lineWidth = px(3);
+    ctx.beginPath(); ctx.moveTo(m.R.x, m.R.y); ctx.lineTo(m.L.x, m.L.y); ctx.stroke();
+    ctx.restore();
+    return;
+  }
   ctx.save();
   // calibrated horizontal through ASIS
   const c = state.cal.deg / RAD, L = state.image.width * 2;
@@ -995,9 +1100,9 @@ function renderAIPanel() {
     ${row('Green pixels (HSV) / removed by mask', d.stats ? `${d.stats.hsvPixels} / ${d.stats.maskedOut}` : '—')}
     ${row('Green candidates found', d.stats ? `${d.stats.components}` : '—')}
     ${row('Passed shape/size filters', d.stats ? `${d.stats.valid}${rej ? ` (rejected: circ ${rej.circularity}, aspect ${rej.aspect}, size ${rej.size}, weak colour ${rej.colour || 0})` : ''}` : '—')}
-    ${row('Accepted as markers', d.accepted !== undefined ? `${d.accepted} of 3` : '—')}
+    ${row('Accepted as markers', d.accepted !== undefined ? `${d.accepted} of ${roles().length}` : '—')}
     ${row('Colour pass', d.pass ? (d.pass === 'small-photo' ? `small-photo pass (previous ${esc(d.previousPass.pass)} pass found ${d.previousPass.accepted})` : d.pass === 'low-light' ? `low-light (standard pass found ${d.firstPass.accepted})` : `standard${d.secondPass ? ` (low-light pass also tried: ${d.secondPass.accepted})` : ''}`) + (d.hsvUsed ? ` · H ${d.hsvUsed.hMin}–${d.hsvUsed.hMax}°, S≥${d.hsvUsed.sMin}, V≥${d.hsvUsed.vMin}` : '') : '—')}
-    ${ROLES.map(r => row(`${r} confidence`, state.ai ? (state.ai[r].source === 'estimated' ? 'not found (estimated)' : pct(state.ai[r].conf)) : '—')).join('')}
+    ${roles().map(r => row(`${roleName(r)} confidence`, state.ai ? (state.ai[r].source === 'estimated' ? 'not found (estimated)' : pct(state.ai[r].conf)) : '—')).join('')}
     ${row('AI hip → GT sticker distance', hipGT !== null ? `${hipGT.toFixed(1)} px` : '—')}
     ${row('Detection time', d.ms ? `${Math.round(d.ms)} ms` : '—')}
     ${row('Total analysis', state.analysisMs ? `${Math.round(state.analysisMs)} ms` : '—')}
@@ -1008,7 +1113,7 @@ function renderAIPanel() {
 
 function aiHipToGT() {
   const p = state.pose;
-  if (!p || !p.roiInfo || !state.markers) return null;
+  if (!p || !p.roiInfo || !state.markers || !isLat()) return null;
   return dist(p.roiInfo.hip, state.markers.GT);
 }
 
@@ -1047,7 +1152,8 @@ function defaultLine(mode) {
   const W = state.image.width, H = state.image.height;
   const m = state.markers;
   if (mode === 'plumb') return [{ x: W * 0.12, y: H * 0.15 }, { x: W * 0.12, y: H * 0.85 }];
-  const y = Math.min(H * 0.95, (m ? m.GT.y : H * 0.5) + H * 0.3);
+  const lowY = m ? (isLat() ? m.GT.y : Math.max(m.R.y, m.L.y)) : H * 0.5;
+  const y = Math.min(H * 0.95, lowY + H * 0.3);
   return [{ x: W * 0.15, y }, { x: W * 0.85, y }];
 }
 
@@ -1068,7 +1174,7 @@ function setCalMode(mode) {
 
 function setCalHandles() {
   const mode = state.cal.mode;
-  const hs = ROLES.map(r => ({ id: r, x: state.markers[r].x, y: state.markers[r].y, color: COLORS[r], label: r, draggable: false, dim: true, labelPos: labelPos(r) }));
+  const hs = roles().map(r => ({ id: r, x: state.markers[r].x, y: state.markers[r].y, color: COLORS[r], label: roleName(r), draggable: false, dim: true, labelPos: labelPos(r) }));
   if (mode === 'horizontal' || mode === 'plumb') {
     const [a, b] = state.cal.lines[mode];
     hs.push({ id: 'R1', x: a.x, y: a.y, color: '#15aabf', label: 'Ref 1', draggable: true });
@@ -1098,7 +1204,7 @@ function updateCalInfo(syncInput = true) {
   };
   $('#calHint').textContent = hints[c.mode];
   const res = currentResults();
-  $('#calAngles').innerHTML = `<span>Offset ${fmt2(c.deg)}°</span>${res ? `<span>APT ${fmt2(res.apt)}° (raw ${fmt2(res.rawAPT)}°)</span>` : ''}`;
+  $('#calAngles').innerHTML = `<span>Offset ${fmt2(c.deg)}°</span>${!res ? '' : res.kind === 'align' ? `<span>${pairName()} ${fmt2(res.abs)}° · ${esc(res.interpretation)}</span>` : `<span>APT ${fmt2(res.apt)}° (raw ${fmt2(res.rawAPT)}°)</span>`}`;
   calViewer.requestRender();
 }
 
@@ -1135,10 +1241,11 @@ function annotState() {
     res,
     calDeg: state.cal.deg,
     side: p.side,
-    patient: { id: p.id, session: p.session + (p.trial === 2 ? ' · Trial 2' : ''), dateText: state.capturedAt.toLocaleString() + (p.examiner ? ` · Examiner ${p.examiner}` : '') },
+    view: state.view,
+    patient: { id: p.id, session: p.session + (p.trial === 2 ? ' · Trial 2' : '') + (p.examinerNo === 2 ? ' · Examiner 2' : ''), dateText: state.capturedAt.toLocaleString() + (p.examiner ? ` · Examiner ${p.examiner}` : '') },
     status: detectionStatus(),
     roi: state.pose && state.pose.roiInfo ? state.pose.roiInfo.roi : null,
-    knee: res && Number.isFinite(res.femurIncl) ? state.pose.roiInfo.knee : null,
+    knee: res && res.kind !== 'align' && Number.isFinite(res.femurIncl) ? state.pose.roiInfo.knee : null,
   };
 }
 
@@ -1161,10 +1268,30 @@ let previewURL = null;
 async function enterResults() {
   const res = currentResults();
   if (!res) return;
-  $('#rApt').textContent = `${fmt2(res.apt)}°`;
   const p = state.patient;
   $('#rName').textContent = p.name || p.id;
-  $('#rSub').textContent = `${p.id} · ${p.session} · Trial ${p.trial || 1} · ${p.side === 'R' ? 'Right' : 'Left'} lateral`;
+  const tail = `${p.session} · Trial ${p.trial || 1}${p.examinerNo === 2 ? ' · Examiner 2' : ''}`;
+  const nm = nextMeasure();
+  $('#newPatientBtn').innerHTML = nm ? `<span class="ra mint"><svg><use href="#i-chev"/></svg></span>Next: ${esc(MEASURES[nm].short)}` : `<span class="ra mint"><svg><use href="#i-plus"/></svg></span>New`;
+  if (res.kind === 'align') {
+    $('#rApt').textContent = `${fmt2(res.abs)}°`;
+    $('#rSub').textContent = `${MEASURES[state.measure].name} · ${tail}`;
+    drawTilt(res.deg);
+    $('#rInterp').innerHTML = `<span class="pill ${res.higher === 'Level' ? 'neu' : 'ant'}">${esc(res.interpretation)}</span>`;
+    $('#rImplausible').textContent = implausibleRes(res);
+    $('#rImplausible').hidden = !implausibleRes(res);
+    $('#rRaw').textContent = `${fmt2(Math.abs(res.rawDeg))}°`;
+    $('#rCal').textContent = `${fmt2(state.cal.deg)}°`;
+    $('#rStatus').textContent = detectionStatus();
+    $('#rMarkers').innerHTML = `<tr><th>Marker</th><th>X</th><th>Y</th><th>X′ (cal)</th><th>Y′ (cal)</th><th>Conf.</th></tr>` +
+      roles().map(r => `<tr><td style="color:${COLORS[r]};font-weight:800">${roleName(r)}</td><td>${fmt2(res.raw[r].x)}</td><td>${fmt2(res.raw[r].y)}</td><td>${fmt2(res.cal[r].x)}</td><td>${fmt2(res.cal[r].y)}</td><td>${state.origin[r] === 'auto' ? Math.round(state.ai[r].conf * 100) + '%' : '—'}</td></tr>`).join('');
+    $('#retestBtn').hidden = state.patient.trial === 2;
+    autoSave();
+    await makePreview();
+    return;
+  }
+  $('#rApt').textContent = `${fmt2(res.apt)}°`;
+  $('#rSub').textContent = `${p.id} · ${tail} · ${p.side === 'R' ? 'Right' : 'Left'} lateral`;
   drawGauge(res.apt);
   const kind = res.apt > 0.005 ? ['ant', 'Anterior tilt'] : res.apt < -0.005 ? ['post', 'Posterior tilt'] : ['neu', 'Neutral'];
   $('#rInterp').innerHTML = `<span class="pill ${kind[0]}">${kind[1]}</span>`;
@@ -1182,7 +1309,10 @@ async function enterResults() {
   $('#saveBtn').textContent = state.savedId ? '✓ Saved to patient profile' : '💾 Save record';
   $('#retestBtn').hidden = state.patient.trial === 2;
   autoSave();
+  await makePreview();
+}
 
+async function makePreview() {
   const img = $('#rPreview');
   img.removeAttribute('src');
   await frame();
@@ -1214,7 +1344,7 @@ async function updateResultAgreement() {
   const apecs = parseFloat($('#rApecs').value);
   let html = '';
   if (res && Number.isFinite(apecs)) {
-    const d = res.apt - apecs, ok = Math.abs(d) <= settings.valLoaLimit;
+    const d = (res.kind === 'align' ? res.abs : res.apt) - apecs, ok = Math.abs(d) <= settings.valLoaLimit;
     html += `<div>Difference <b>${d >= 0 ? '+' : ''}${fmt2(d)}°</b> · ${ok ? `<span class="ok-txt">✓ good agreement</span>` : `<span class="bad-txt">✗ more than ±${fmt2(settings.valLoaLimit)}°</span>`}</div>`;
   }
   el.innerHTML = html;
@@ -1228,8 +1358,34 @@ function buildRecord() {
   const res = currentResults();
   const p = state.patient, pose = state.pose || {};
   const conf = r => (state.origin[r] === 'auto' ? round2(state.ai[r].conf) : '');
+  const calMethod = { none: 'image horizontal', horizontal: 'horizontal reference line', plumb: 'plumb reference line', sensor: 'device level sensor', manual: 'manual entry' }[state.cal.mode];
+  const aiModel = pose.found ? (pose.modelName || poseInfo().modelName) : (pose.error ? 'none (model unavailable; colour-only)' : 'BlazePose (no person detected; colour-only)');
+  if (res && res.kind === 'align') {
+    return {
+      Patient_ID: p.id, Patient_Name: p.name || '', Session: p.session,
+      Side: state.view === 'back' ? 'Back view' : 'Front view',
+      ASIS_X: '', ASIS_Y: '', PSIS_X: '', PSIS_Y: '', GT_X: '', GT_Y: '',
+      Calibration_Deg: round2(state.cal.deg), Calibrated_APT_Deg: '',
+      Detection_Status: detectionStatus(), Timestamp: ex.isoLocal(state.capturedAt),
+      Raw_APT_Deg: '', APT_Deg_Integer: '', Femur_Incl_Deg: '', ASIS_Conf: '', PSIS_Conf: '', GT_Conf: '',
+      AI_Model: aiModel, Inference_ms: pose.inferenceMs ? Math.round(pose.inferenceMs) : '',
+      Image_Width: state.image.width, Image_Height: state.image.height,
+      APECS_APT_Deg: '', AI_Hip_to_GT_px: '', Trial: p.trial || 1,
+      Measure: state.measure, Examiner_No: p.examinerNo || 1,
+      Alignment_Deg: round2(res.deg), Alignment_Abs_Deg: round2(res.abs), Higher_Side: res.higher,
+      R_X: round2(res.raw.R.x), R_Y: round2(res.raw.R.y), L_X: round2(res.raw.L.x), L_Y: round2(res.raw.L.y),
+      R_Conf: conf('R'), L_Conf: conf('L'),
+      APECS_Align_Deg: numOrBlank($('#rApecs').value),
+      Examiner: p.examiner, Notes: p.notes, Interpretation: `${MEASURES[state.measure].name}: ${res.interpretation}`,
+      CalibrationMethod: calMethod, Delegate: pose.delegate || '', TasksVisionVersion: TASKS_VISION_VERSION, App_Version: ex.APP_VERSION,
+      ColourPass: state.detection ? state.detection.pass : '',
+      MarkerStatus: Object.fromEntries(roles().map(r => [r, markerStatus(r)])),
+      Full: { align: res.deg, rawAlign: res.rawDeg, cal: state.cal.deg, markers: state.markers, calibrated: res.cal, view: state.view },
+    };
+  }
   const hipGT = aiHipToGT();
   return {
+    Measure: 'APT', Examiner_No: p.examinerNo || 1,
     Patient_ID: p.id,
     Patient_Name: p.name || '',
     Session: p.session,
@@ -1272,16 +1428,19 @@ async function thumbBlob(canvas) {
   return ex.canvasToBlob(c, 'image/jpeg', 0.8);
 }
 
+const curApecsField = () => (isLat() ? 'APECS_APT_Deg' : 'APECS_Align_Deg');
 async function saveCurrent({ auto = false } = {}) {
-  const unconfirmed = ROLES.filter(r => markerStatus(r) === 'Manual (estimated)');
+  const unconfirmed = unconfirmedMarkers();
   if (unconfirmed.length) {
-    if (auto) { $('#saveBtn').textContent = '💾 Save record (confirm estimated markers first)'; return null; }
-    if (!(await confirmDlg(`${unconfirmed.join(', ')} ${unconfirmed.length > 1 ? 'are' : 'is'} still at an estimated position and not confirmed. Save anyway?`, 'Save anyway'))) return null;
+    $('#saveBtn').textContent = '💾 Save record (confirm estimated markers first)';
+    if (!auto) dialog(`<p><b>${esc(unconfirmed.map(roleName).join(', '))}</b> ${unconfirmed.length > 1 ? 'are' : 'is'} still at an estimated position. Drag ${unconfirmed.length > 1 ? 'them' : 'it'} onto the sticker on the Markers screen before saving.</p>`);
+    return null;
   }
   // never lose an APECS value entered elsewhere (Validation table / patient profile)
   if (state.savedId && $('#rApecs').value.trim() === '') {
     const old = await store.getRecord(state.savedId);
-    if (old && old.APECS_APT_Deg !== '' && old.APECS_APT_Deg != null) $('#rApecs').value = old.APECS_APT_Deg;
+    const f = curApecsField();
+    if (old && old[f] !== '' && old[f] != null) $('#rApecs').value = old[f];
   }
   const rec = buildRecord();
   rec.annotatedJpeg = await annotatedBlob('jpg');
@@ -1327,6 +1486,7 @@ async function patientReportPDF(patientId, extra) {
   const mdc = study.reliability.stats.mdc95;
   const p = buildPatients(all, { loaLimit: settings.valLoaLimit, mdc95: mdc }).find(x => x.key === patientKey(patientId));
   if (!p) throw new Error('No saved analysis for this patient yet.');
+  // the report uses Examiner 1 values; Examiner 2 photos are only for inter-rater reliability
   const sessions = [];
   for (const key of ['Pre', 'Post']) {
     const x = p.sessions[key];
@@ -1337,7 +1497,20 @@ async function patientReportPDF(patientId, extra) {
   }
   const a = study.pairs[0], rl = study.reliability.stats;
   const last = p.records[p.records.length - 1];
+  const align = ['ASIS', 'PSIS'].filter(m => p.align && p.align[m]).map(m => {
+    const o = { name: MEASURE_NAMES[m] };
+    for (const k of ['Pre', 'Post']) { const x = p.align[m][k]; if (x && Number.isFinite(x.app)) o[k] = { app: x.app, apecs: x.apecs, higher: x.t1 ? x.t1.Higher_Side || '' : '' }; }
+    return o;
+  });
+  const alignPhotos = [];
+  if (!sessions.length) {
+    for (const m of ['ASIS', 'PSIS']) for (const k of ['Pre', 'Post']) {
+      const x = p.align && p.align[m] && p.align[m][k];
+      if (x && x.t1 && x.t1.annotatedJpeg) { const ph = await photoDataURL(x.t1.annotatedJpeg); alignPhotos.push({ key: `${m} ${k}`, img: ph.url, imgW: ph.w, imgH: ph.h }); }
+    }
+  }
   return ex.buildPatientReportPDF({
+    align, alignPhotos,
     serial: p.serial, name: p.name, id: p.id, side: p.side, examiner: last && last.Examiner, sessions,
     change: p.change, realChange: p.realChange, mdc, loaLimit: settings.valLoaLimit,
     validity: { light: a.verdict.light, n: a.stats.n, target: study.target, icc: a.stats.icc, iccLo: a.stats.iccLo, iccHi: a.stats.iccHi,
@@ -1345,6 +1518,25 @@ async function patientReportPDF(patientId, extra) {
   });
 }
 const reportName = p => `${String(p.name || p.id).replace(/[^A-Za-z0-9_-]+/g, '-')}_Report_${ex.stamp()}.pdf`;
+
+/** Front / back result graphic: pelvis line tilted by the measured angle (exaggerated ×3 for visibility). */
+function drawTilt(deg) {
+  const a = Math.max(-18, Math.min(18, deg * 3)) / RAD;
+  const cx = 120, cy = 50, Lh = 72;
+  // patient's right is drawn on the viewer's left in a front photo and on the right in a back photo
+  const rightOnLeft = state.view !== 'back';
+  const sgn = rightOnLeft ? 1 : -1;
+  // deg > 0: right side higher
+  const xR = cx - sgn * Lh * Math.cos(a), yR = cy - Lh * Math.sin(a) * 1;
+  const xL = cx + sgn * Lh * Math.cos(a), yL = cy + Lh * Math.sin(a) * 1;
+  const nm = pairName();
+  $('#rGauge').innerHTML = `
+    <path d="M20 ${cy} H220" stroke="#3d8bfd" stroke-width="2" stroke-dasharray="6 5" fill="none"/>
+    <path d="M${xR.toFixed(1)} ${yR.toFixed(1)} L${xL.toFixed(1)} ${yL.toFixed(1)}" stroke="#ff922b" stroke-width="7" stroke-linecap="round" fill="none"/>
+    <circle cx="${xR.toFixed(1)}" cy="${yR.toFixed(1)}" r="11" fill="#fff" stroke="#e03131" stroke-width="4"/>
+    <circle cx="${xL.toFixed(1)}" cy="${yL.toFixed(1)}" r="11" fill="#fff" stroke="#1971c2" stroke-width="4"/>
+    ${[[xR, yR, '#e03131', 'R'], [xL, yL, '#1971c2', 'L']].map(([x, y, c, k]) => `<text x="${(x < cx ? x - 16 : x + 16).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${x < cx ? 'end' : 'start'}" font-size="12" font-weight="800" fill="${c}">${k}</text>`).join('')}`;
+}
 
 /** Semicircular gauge: −20° … +40°, posterior (blue) | anterior (green → coral). */
 function drawGauge(apt) {
@@ -1375,6 +1567,7 @@ const EXPORTS = {
 
 /** Build an export file → { blob, name }. */
 async function buildExport(kind) {
+  if (unconfirmedMarkers().length) throw new Error('confirm the estimated markers on the Markers screen first');
   const rec = buildRecord();
   if (kind === 'jpg') return { blob: await annotatedBlob('jpg'), name: ex.fileName(rec, 'jpg') };
   if (kind === 'png') { toast('Preparing PNG…'); return { blob: await annotatedBlob('png'), name: ex.fileName(rec, 'png') }; }
@@ -1412,6 +1605,15 @@ function openExportSheet(mode) {
 function showResultDetails() {
   const res = currentResults();
   if (!res) return;
+  if (res.kind === 'align') {
+    dialog(`<h2>Result details</h2><table class="kv">
+      <tr><td>${pairName()} alignment (calibrated)</td><td><b>${fmt2(res.abs)}°</b> · ${esc(res.interpretation)}</td></tr>
+      <tr><td>Signed value (+ = right higher)</td><td>${fmt2(res.deg)}°</td></tr>
+      <tr><td>Raw angle / correction</td><td>${fmt2(res.rawDeg)}° / ${fmt2(state.cal.deg)}°</td></tr>
+      <tr><td>Markers</td><td>${esc(detectionStatus())}</td></tr></table>
+      <table class="tbl kv" style="margin-top:10px">${$('#rMarkers').innerHTML}</table>`);
+    return;
+  }
   dialog(`<h2>Result details</h2><table class="kv">
     <tr><td>Pelvic tilt (calibrated)</td><td><b>${fmt2(res.apt)}°</b></td></tr>
     <tr><td>APECS-comparable (whole degrees)</td><td>${res.aptInteger}°</td></tr>
@@ -1464,11 +1666,22 @@ function initResults() {
     const p = { ...state.patient, trial: 2 };
     resetAnalysis();
     state.patient = p;
+    state.vi = 0; setMeasure(sessionMeasures()[0]); state.checklistOK = true;
     $('#patientForm').trial.value = '2';
-    toast('Trial 2: re-position the patient, then take the photo again.', 4000);
+    toast('Trial 2: re-position the patient, then take the photos again.', 4000);
     go('capture');
   };
   $('#newPatientBtn').onclick = async () => {
+    const nm = nextMeasure();
+    if (nm) {
+      if (!state.savedId) { toast('Confirm the markers so this result is saved first.'); return; }
+      const vi = (state.vi || 0) + 1;
+      resetAnalysisKeepPatient();
+      state.vi = vi; setMeasure(nm);
+      toast(`${MEASURES[nm].photo}: ${MEASURES[nm].stickers}.`, 4000);
+      go('capture');
+      return;
+    }
     if (!state.savedId && !(await confirmDlg('This analysis is not saved. Start a new one anyway?', 'Discard'))) return;
     const keep = state.patient;
     startNewSession();
@@ -1478,7 +1691,7 @@ function initResults() {
     clearTimeout(apecsTimer);
     apecsTimer = setTimeout(async () => {
       if (!state.savedId) return;
-      await store.updateRecord(state.savedId, { APECS_APT_Deg: numOrBlank($('#rApecs').value) });
+      await store.updateRecord(state.savedId, { [curApecsField()]: numOrBlank($('#rApecs').value) });
       $('#saveBtn').textContent = '✓ Saved to patient profile (APECS updated)';
       updateResultAgreement();
     }, 600);
@@ -1618,6 +1831,14 @@ async function renderProfile() {
     html += `<div class="card change-line"><span>Pre → Post</span><b>${Number.isFinite(p.change) ? sign(p.change) + '°' : '—'}</b>
       ${p.realChange === null ? '' : p.realChange ? `<span class="ok-txt">real change</span>` : `<span class="muted small">within error</span>`}</div>`;
   }
+  const al = p.align || {};
+  if (al.ASIS || al.PSIS) {
+    const cell = (x) => (!x ? '<span class="muted">—</span>' : `<b>${fmt2(Math.abs(x.app))}°</b><small>${esc(x.t1 ? x.t1.Higher_Side || '' : '')}${Number.isFinite(x.apecs) ? ` · APECS ${fmt2(x.apecs)}°` : ''}</small>`);
+    html += `<div class="card align-card"><table>
+      <tr><th></th><th>Pre</th><th>Post</th></tr>
+      ${['ASIS', 'PSIS'].filter(m => al[m]).map(m => `<tr><td>${m} alignment</td><td>${cell(al[m].Pre)}</td><td>${cell(al[m].Post)}</td></tr>`).join('')}
+    </table></div>`;
+  }
   html += `<button class="btn primary big block" id="pfNew"><svg class="ic"><use href="#i-plus"/></svg> New photo</button>`;
   body.innerHTML = html;
 
@@ -1643,7 +1864,8 @@ async function renderProfile() {
   const startFor = (session, trial) => {
     const last = p.records[p.records.length - 1];
     resetAnalysis();
-    state.patient = { id: p.id, name: p.name, session, side: String(last.Side).startsWith('R') ? 'R' : 'L', trial, examiner: last.Examiner || settings.lastExaminer || '', notes: '' };
+    state.patient = { id: p.id, name: p.name, session, side: String(last.Side).startsWith('R') ? 'R' : 'L', trial, examiner: last.Examiner || settings.lastExaminer || '', notes: '', examinerNo: 1, measures: ['APT'] };
+    state.vi = 0; setMeasure('APT'); state.checklistOK = false;
     const f = $('#patientForm');
     $('#pName').value = p.name; $('#pId').value = p.id; f.session.value = session; f.side.value = state.patient.side; f.trial.value = String(trial);
     go('capture');
@@ -1684,11 +1906,17 @@ async function openRecord(id) {
   const r = await store.getRecord(id);
   if (!r) return;
   const url = r.annotatedJpeg ? URL.createObjectURL(r.annotatedJpeg) : '';
-  const html = `<h2>${esc(r.Patient_Name || r.Patient_ID)} · ${esc(r.Session)}${trialOf(r) === 2 ? ' · Trial 2' : ''}</h2>
+  const isAlign = measureOf(r) !== 'APT', af = apecsField(r);
+  const mainRows = isAlign
+    ? `<tr><td>${esc(MEASURE_NAMES[measureOf(r)])}</td><td><b>${fmt2(Math.abs(num(r.Alignment_Deg)))}°</b> · ${esc(r.Higher_Side || '')} side higher</td></tr>
+       <tr><td>Calibration</td><td>${fmt2(r.Calibration_Deg)}° (${esc(r.CalibrationMethod || '')})</td></tr>
+       <tr><td>Detection_Status</td><td>${esc(r.Detection_Status)}</td></tr>`
+    : '';
+  const html = `<h2>${esc(r.Patient_Name || r.Patient_ID)} · ${esc(r.Session)}${trialOf(r) === 2 ? ' · Trial 2' : ''}${examinerOf(r) === 2 ? ' · Examiner 2' : ''}</h2>
     <p class="muted small">${esc(r.Patient_ID)} · ${esc(r.Side)}</p>
     <p class="muted small">${new Date(r.Timestamp).toLocaleString()}${r.Examiner ? ' · ' + esc(r.Examiner) : ''}</p>
     ${url ? `<img src="${url}" alt="Annotated image">` : ''}
-    <table class="kv">
+    ${isAlign ? `<table class="kv">${mainRows}</table>` : `<table class="kv">
       <tr><td>Calibrated APT</td><td><b>${fmt2(r.Calibrated_APT_Deg)}°</b> (${esc(r.Interpretation || '')})</td></tr>
       <tr><td>Raw APT / calibration</td><td>${fmt2(r.Raw_APT_Deg)}° / ${fmt2(r.Calibration_Deg)}° (${esc(r.CalibrationMethod || '')})</td></tr>
       <tr><td>Femur inclination (AI)</td><td>${r.Femur_Incl_Deg === '' ? '—' : fmt2(r.Femur_Incl_Deg) + '°'}</td></tr>
@@ -1696,9 +1924,9 @@ async function openRecord(id) {
       <tr><td>Confidence ASIS/PSIS/GT</td><td>${['ASIS', 'PSIS', 'GT'].map(k => r[k + '_Conf'] === '' ? '—' : Math.round(r[k + '_Conf'] * 100) + '%').join(' / ')}</td></tr>
       <tr><td>AI model</td><td>${esc(r.AI_Model)} · ${esc(r.Delegate || '')} · ${r.Inference_ms} ms</td></tr>
       ${r.Notes ? `<tr><td>Notes</td><td>${esc(r.Notes)}</td></tr>` : ''}
-    </table>
+    </table>`}
     <div class="grid2" style="margin-top:10px">
-      <label>APECS (°)<input id="dApecs" type="number" step="0.01" inputmode="decimal" value="${r.APECS_APT_Deg === '' || r.APECS_APT_Deg == null ? '' : r.APECS_APT_Deg}"></label>
+      <label>APECS (°)<input id="dApecs" type="number" step="0.01" inputmode="decimal" value="${r[af] === '' || r[af] == null ? '' : r[af]}"></label>
     </div>`;
   const act = await dialog(html, [
     { label: 'Delete', value: 'delete', cls: 'danger' },
@@ -1706,7 +1934,7 @@ async function openRecord(id) {
     { label: 'CSV', value: 'csv' },
     { label: 'PDF', value: 'pdf' },
     { label: 'Save & close', value: 'save', cls: 'primary', onClick: async () => {
-      await store.updateRecord(id, { APECS_APT_Deg: numOrBlank($('#dApecs').value) });
+      await store.updateRecord(id, { [af]: numOrBlank($('#dApecs').value) });
       toast('Validation values saved.');
     } },
   ]);
@@ -1737,7 +1965,7 @@ function initRecords() {
     if (!all.length) { toast('Nothing to back up yet.'); return; }
     toast('Preparing backup…');
     const blob = await makeBackupBlob(all, { includeImages: $('#backupImages').checked, appVersion: ex.APP_VERSION });
-    ex.downloadBlob(blob, `PostureAlign_Backup_${all.length}records_${ex.stamp()}.json`);
+    ex.downloadBlob(blob, `AlignAI_Backup_${all.length}records_${ex.stamp()}.json`);
   };
   $('#restoreBtn').onclick = () => $('#restoreInput').click();
   $('#restoreInput').addEventListener('change', async (e) => {
@@ -1893,7 +2121,9 @@ async function renderValidationStats() {
     <button class="tile sky" data-sp="apecs"><span class="tile-ic"><svg><use href="#i-table"/></svg></span><span class="tile-num">${nEntered ? nEntered[1] : a0.n}</span><span class="tile-label">Enter APECS</span></button>
     <button class="tile coral" data-sp="det"><span class="tile-ic"><svg><use href="#i-target"/></svg></span><span class="tile-num">${d.n ? Math.round(d.autoPct) + '%' : '—'}</span><span class="tile-label">Auto-detected</span></button>`;
   tiles.querySelector('[data-sp=agree]').onclick = () => openSub('Agreement with APECS', agreeCards);
-  tiles.querySelector('[data-sp=rel]').onclick = () => openSub('Reliability (Trial 2)', [relCard]);
+  const moreCards = (v.moreRel || []).filter(m => m.stats.n > 0).map(m => statCard(m, v.loaLimit));
+  for (const c of moreCards) { box.appendChild(c); const mm = c.querySelector('.val-more'); if (mm) mm.hidden = false; c.querySelector('[data-more]').hidden = true; }
+  tiles.querySelector('[data-sp=rel]').onclick = () => openSub('Reliability', [relCard, ...moreCards]);
   tiles.querySelector('[data-sp=apecs]').onclick = () => openSub('APECS values', [$('#valEntryCard')]);
   const dc = tiles.querySelector('[data-sp=det]');
   dc.onclick = () => dialog(`<h2>Sticker detection</h2><table class="kv">
@@ -1909,25 +2139,29 @@ async function renderValidationEntry() {
   const all = await store.listRecords();
   const latest = new Map();
   for (const r of all) {
-    if (trialOf(r) !== 1) continue;
-    const k = `${String(r.Patient_ID).trim().toLowerCase()}|${r.Session}`;
+    if (trialOf(r) !== 1 || examinerOf(r) !== 1) continue;
+    const k = `${String(r.Patient_ID).trim().toLowerCase()}|${r.Session}|${measureOf(r)}`;
     if (!latest.has(k) || latest.get(k).Timestamp < r.Timestamp) latest.set(k, r);
   }
   const reg = new Map(buildPatients(all).map(p => [p.key, p]));
-  let rows = [...latest.values()].sort((a, b) => ((reg.get(patientKey(a.Patient_ID)) || {}).serial || 0) - ((reg.get(patientKey(b.Patient_ID)) || {}).serial || 0) || a.Session.localeCompare(b.Session) * -1);
+  const mOrder = { APT: 0, ASIS: 1, PSIS: 2 };
+  let rows = [...latest.values()].sort((a, b) => ((reg.get(patientKey(a.Patient_ID)) || {}).serial || 0) - ((reg.get(patientKey(b.Patient_ID)) || {}).serial || 0)
+    || a.Session.localeCompare(b.Session) * -1 || mOrder[measureOf(a)] - mOrder[measureOf(b)]);
   const missingOnly = $('#valMissingOnly').checked;
-  if (missingOnly) rows = rows.filter(r => !Number.isFinite(num(r.APECS_APT_Deg)));
+  if (missingOnly) rows = rows.filter(r => !Number.isFinite(num(r[apecsField(r)])));
   const val = v => (v === '' || v === null || v === undefined ? '' : v);
-  $('#valEntryCount').textContent = `${latest.size} participant(s) · ${[...latest.values()].filter(r => Number.isFinite(num(r.APECS_APT_Deg))).length} with APECS value`;
+  const vals = [...latest.values()];
+  $('#valEntryCount').textContent = `${vals.length} measurement(s) · ${vals.filter(r => Number.isFinite(num(r[apecsField(r)]))).length} with APECS value`;
+  const appTxt = r => (measureOf(r) === 'APT' ? `${fmt2(appAPT(r))}°` : `${fmt2(appValue(r))}°<br><span class="muted small">${esc(r.Higher_Side || '')}</span>`);
   $('#valEntry').innerHTML = rows.length ? `<table class="entry">
-    <tr><th>#</th><th>Patient · Session</th><th>App APT</th><th>APECS °</th></tr>
+    <tr><th>#</th><th>Patient · Session</th><th>App</th><th>APECS °</th></tr>
     ${rows.map(r => `<tr data-id="${r.id}">
       <td class="muted">${(reg.get(patientKey(r.Patient_ID)) || {}).serial || ''}</td>
-      <td><b>${esc((reg.get(patientKey(r.Patient_ID)) || {}).name || r.Patient_ID)}</b><br><span class="muted small">${esc(r.Patient_ID)} · ${esc(r.Session)}</span></td>
-      <td>${fmt2(appAPT(r))}°</td>
-      <td><input type="number" step="0.01" inputmode="decimal" data-f="APECS_APT_Deg" value="${val(r.APECS_APT_Deg)}" aria-label="APECS for ${esc(r.Patient_ID)}"></td>
+      <td><b>${esc((reg.get(patientKey(r.Patient_ID)) || {}).name || r.Patient_ID)}</b><br><span class="muted small">${esc(r.Session)} · ${esc(measureOf(r) === 'APT' ? 'APT' : measureOf(r) + ' align.')}</span></td>
+      <td>${appTxt(r)}</td>
+      <td><input type="number" step="0.01" inputmode="decimal" data-f="${apecsField(r)}" value="${val(r[apecsField(r)])}" aria-label="APECS for ${esc(r.Patient_ID)} ${esc(measureOf(r))}"></td>
     </tr>`).join('')}</table>`
-    : `<p class="muted small">${missingOnly ? 'All participants have an APECS value ✓' : 'No saved records yet. Analyse and save participants first.'}</p>`;
+    : `<p class="muted small">${missingOnly ? 'All measurements have an APECS value ✓' : 'No saved records yet. Analyse and save participants first.'}</p>`;
 }
 
 async function renderValidation() {
