@@ -5,7 +5,7 @@
  * taps "reload" (SKIP_WAITING message). No request ever leaves the device except
  * same-origin fetches of the app's own files.
  */
-const VERSION = 'v2.5.0';
+const VERSION = 'v2.5.1';
 const CACHE = `alignai-${VERSION}`;
 const OPTIONAL_CACHE = 'alignai-optional'; // heavy model, cached on first use
 
@@ -46,7 +46,17 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     // cache: 'reload' bypasses the HTTP cache so a new version gets fresh files
+    // Heavy files that never change between app versions (AI model, MediaPipe, fonts, libraries) are
+    // copied from the previous version's cache instead of downloaded again → small, reliable updates.
+    const STATIC = /^(vendor|models)\//;
+    const old = (await caches.keys()).filter(k => k.startsWith('alignai-') && k !== CACHE && k !== OPTIONAL_CACHE);
     await Promise.all(PRECACHE.map(async (url) => {
+      if (STATIC.test(url)) {
+        for (const k of old) {
+          const hit = await (await caches.open(k)).match(url);
+          if (hit) { await cache.put(url, hit); return; }
+        }
+      }
       const res = await fetch(new Request(url, { cache: 'reload' }));
       if (!res.ok) throw new Error(`Precache failed for ${url}: ${res.status}`);
       await cache.put(url, res);

@@ -6,7 +6,7 @@
 
 import { fmt2, round2, RAD } from './geometry.js';
 
-export const APP_VERSION = '2.5.0';
+export const APP_VERSION = '2.5.1';
 export const APP_NAME = 'Align AI';
 export const APP_AUTHOR = 'Dr. Syeda Khadija Batool';
 

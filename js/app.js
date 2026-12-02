@@ -2215,11 +2215,39 @@ async function renderAbout() {
     <div class="av">Version ${ex.APP_VERSION}</div>`;
 }
 
-function initSettings() { /* settings controls are bound in initRecords (backup / import / export / names) */ }
+function initSettings() { $('#updCheckBtn').onclick = checkForUpdate; $('#repairBtn').onclick = repairApp; }
 
 /* ======================================================================= */
 /* Service worker, offline readiness                                        */
 /* ======================================================================= */
+
+let swReg = null, swShowUpdate = null;
+
+/** Settings → Check for updates. */
+async function checkForUpdate() {
+  if (!swReg) { toast('Updates need an internet connection and https.'); return; }
+  toast('Checking for a new version…');
+  try { await swReg.update(); } catch { toast('Could not reach the server — check the internet connection.'); return; }
+  const w = swReg.installing || swReg.waiting;
+  if (swReg.waiting) { swShowUpdate(swReg.waiting); toast('New version ready — tap Update.'); return; }
+  if (w) {
+    toast('Downloading the new version…', 4000);
+    w.addEventListener('statechange', () => { if (w.state === 'installed') { swShowUpdate(w); toast('New version ready — tap Update.'); } });
+    return;
+  }
+  toast(`You have the latest version (${ex.APP_VERSION}).`);
+}
+
+/** Settings → Repair: reload every app file from the internet. Patient data (IndexedDB) is NOT touched. */
+async function repairApp() {
+  const ok = await confirmDlg('Reload all app files from the internet? Your patients and results stay on the phone (they are not deleted). Use this only if the app does not update.', 'Reload app files');
+  if (!ok) return;
+  try {
+    for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    for (const k of await caches.keys()) if (k.startsWith('alignai-') && k !== 'alignai-optional') await caches.delete(k);
+  } catch (e) { console.error(e); }
+  location.reload();
+}
 
 async function initSW() {
   const badge = $('#offlineBadge');
@@ -2237,7 +2265,14 @@ async function initSW() {
       $('#updateBanner').hidden = false;
       $('#reloadBtn').onclick = () => { userAcceptedUpdate = true; w.postMessage({ type: 'SKIP_WAITING' }); };
     };
+    swReg = reg; swShowUpdate = showUpdate;
     if (reg.waiting && navigator.serviceWorker.controller) showUpdate(reg.waiting);
+    // iPhone home-screen apps are usually resumed, not restarted → look for a new version every time
+    // the app comes back to the screen, when the connection returns, and every 30 minutes.
+    const check = () => { if (navigator.onLine !== false) reg.update().catch(() => {}); };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+    window.addEventListener('online', check);
+    setInterval(check, 30 * 60 * 1000);
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;
       w && w.addEventListener('statechange', () => {
