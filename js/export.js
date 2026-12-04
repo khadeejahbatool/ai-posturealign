@@ -6,7 +6,7 @@
 
 import { fmt2, round2, RAD } from './geometry.js';
 
-export const APP_VERSION = '2.5.2';
+export const APP_VERSION = '2.5.3';
 export const APP_NAME = 'Align AI';
 export const APP_AUTHOR = 'Dr. Syeda Khadija Batool';
 
@@ -83,7 +83,44 @@ export function isIOS() {
  * files, so a small sheet appears whose button opens the iOS Share sheet (Save to Files,
  * WhatsApp, Mail, AirDrop …). The button press is a fresh user gesture, which iOS requires.
  */
+/** Running inside the installed Android app (Capacitor)? */
+export const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+
+async function nativeCacheFile(blob, name) {
+  const { Filesystem } = window.Capacitor.Plugins;
+  const data = (await blobToDataURL(blob)).split(',')[1];
+  const r = await Filesystem.writeFile({ path: name, data, directory: 'CACHE' });
+  return { uri: r.uri, data };
+}
+
+/** Android app: save a copy in Documents/AlignAI and offer the share sheet (Drive, WhatsApp, e-mail…). */
+async function nativeSave(blob, name) {
+  const { Filesystem, Share } = window.Capacitor.Plugins;
+  let where = '';
+  try {
+    const { uri, data } = await nativeCacheFile(blob, name);
+    try { await Filesystem.writeFile({ path: 'AlignAI/' + name, data, directory: 'DOCUMENTS', recursive: true }); where = 'Documents › AlignAI'; } catch (e) { console.warn('Documents save failed', e); }
+    document.querySelectorAll('.ios-save').forEach(e => e.remove());
+    const wrap = document.createElement('div');
+    wrap.className = 'ios-save';
+    wrap.innerHTML = `<div class="ios-card"><div class="ios-title">File ready</div><div class="ios-name"></div>
+      <button class="btn primary block" data-a="share">⬆ Share / Save to Drive…</button>
+      <button class="btn ghost block" data-a="close">Close</button>
+      <p class="hint small"></p></div>`;
+    wrap.querySelector('.ios-name').textContent = name;
+    wrap.querySelector('.hint').textContent = where ? `A copy is saved on the tablet in ${where}.` : 'Use Share to save it (Drive, Files, WhatsApp, e-mail).';
+    wrap.addEventListener('click', async (e) => {
+      const a = e.target.closest('button') && e.target.closest('button').dataset.a;
+      if (!a) { if (e.target === wrap) wrap.remove(); return; }
+      if (a === 'close') { wrap.remove(); return; }
+      try { await Share.share({ title: name, files: [uri] }); } catch (err) { if (!/cancel/i.test(String(err && err.message))) alert('Sharing failed: ' + (err && err.message)); }
+    });
+    document.body.appendChild(wrap);
+  } catch (e) { alert('Could not save the file: ' + (e && e.message)); }
+}
+
 export function downloadBlob(blob, name) {
+  if (isNative()) { nativeSave(blob, name); return; }
   if (isIOS()) { iosSaveSheet(blob, name); return; }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -123,6 +160,7 @@ function iosSaveSheet(blob, name) {
 }
 
 export function canShareFiles() {
+  if (isNative()) return true;
   try {
     return !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.txt', { type: 'text/plain' })] }));
   } catch { return false; }
@@ -130,6 +168,11 @@ export function canShareFiles() {
 
 /** Web Share API (WhatsApp, Drive, e-mail…). Returns false if not supported. */
 export async function shareBlob(blob, name, title) {
+  if (isNative()) {
+    const { uri } = await nativeCacheFile(blob, name);
+    try { await window.Capacitor.Plugins.Share.share({ title: title || name, files: [uri] }); } catch (e) { if (!/cancel/i.test(String(e && e.message))) throw e; }
+    return true;
+  }
   const file = new File([blob], name, { type: blob.type });
   if (!navigator.canShare || !navigator.canShare({ files: [file] })) return false;
   try { await navigator.share({ files: [file], title: title || name }); } catch (e) { if (e.name !== 'AbortError') throw e; }

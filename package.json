@@ -1,6 +1,6 @@
 {
   "name": "align-ai",
-  "version": "2.5.2",
+  "version": "2.5.3",
   "private": true,
   "author": "Dr. Syeda Khadija Batool",
   "description": "Align AI – offline on-device Pelvic Tilt Analyzer (PWA). No runtime dependencies; this file only provides helper scripts.",

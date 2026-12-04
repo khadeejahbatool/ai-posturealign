@@ -106,8 +106,10 @@ export async function initPose(variant = 'full') {
  */
 async function loadFileset() {
   const base = new URL('../vendor/wasm/', import.meta.url).href;
-  const res = await fetch(base + 'vision_wasm_internal.wasm.gz');
-  if (!res.ok) throw new Error('AI engine file missing (vendor/wasm/vision_wasm_internal.wasm.gz). Run scripts/fetch-vendor.sh before deploying.');
+  let res = await fetch(base + 'vision_wasm_internal.wasm.gz').catch(() => null);
+  // Android app packages unpack .gz assets at build time → the plain .wasm is inside the app instead
+  if (!res || !res.ok) res = await fetch(base + 'vision_wasm_internal.wasm').catch(() => null);
+  if (!res || !res.ok) throw new Error('AI engine file missing (vendor/wasm/vision_wasm_internal.wasm.gz). Run scripts/fetch-vendor.sh before deploying.');
   let bytes = new Uint8Array(await res.arrayBuffer());
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));

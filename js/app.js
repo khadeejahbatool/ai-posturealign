@@ -2264,6 +2264,12 @@ async function repairApp() {
 
 async function initSW() {
   const badge = $('#offlineBadge');
+  // installed Android app: every file is inside the app, updates come with a new app version
+  if (ex.isNative()) {
+    badge.textContent = 'Offline ready ✓';
+    $('#updCheckBtn').hidden = true; $('#repairBtn').hidden = true;
+    return;
+  }
   if (!('serviceWorker' in navigator)) { badge.textContent = 'No offline support'; badge.classList.add('err'); return; }
   if (location.protocol === 'file:') { badge.textContent = 'Use http(s)'; badge.classList.add('err'); return; }
   // Reload only when the user accepted an update (first-install clients.claim() also fires controllerchange).
